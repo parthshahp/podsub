@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { HoveredWord } from "../components/DefinitionPopover";
 import type { WordHoverInfo } from "../components/WordSpans";
-import { hasFinePointer } from "../lib/mediaQueries";
+import { hasFinePointer, touchPointerQuery } from "../lib/mediaQueries";
 
 /** A word opened via click/tap/keyboard, with its invoking element for focus return. */
 export type DialogWord = HoveredWord & { invoker: HTMLElement };
@@ -41,8 +41,7 @@ export function useWordHover() {
     if (showWordTimerRef.current) clearTimeout(showWordTimerRef.current);
     showWordTimerRef.current = setTimeout(() => {
       const { el, ...word } = info;
-      const { left, top, bottom, width } = el.getBoundingClientRect();
-      setHoveredWord({ ...word, rect: { left, top, bottom, width } });
+      setHoveredWord({ ...word, rect: el.getBoundingClientRect() });
     }, 120);
   }, []);
 
@@ -69,10 +68,11 @@ export function useWordHover() {
     (info: WordHoverInfo) => {
       clearTimers();
       setHoveredWord(null);
-      const { left, top, bottom, width } = info.el.getBoundingClientRect();
-      invokerRef.current = info.el;
-      const { el: _el, ...word } = info;
-      setDialogWord({ ...word, rect: { left, top, bottom, width }, invoker: info.el });
+      const { el, ...word } = info;
+      invokerRef.current = el;
+      // The sheet is viewport-fixed, so tapping a word doesn't need a layout read.
+      const rect = touchPointerQuery().matches ? null : el.getBoundingClientRect();
+      setDialogWord({ ...word, rect, invoker: el });
     },
     [clearTimers],
   );
@@ -80,7 +80,7 @@ export function useWordHover() {
   /** Close the dialog and return focus to the invoking word. */
   const closeDialog = useCallback(() => {
     setDialogWord(null);
-    invokerRef.current?.focus();
+    invokerRef.current?.focus({ preventScroll: true });
     invokerRef.current = null;
   }, []);
 
@@ -92,8 +92,8 @@ export function useWordHover() {
   const refreshDialogRect = useCallback(() => {
     const el = invokerRef.current;
     if (!el) return;
-    const { left, top, bottom, width } = el.getBoundingClientRect();
-    setDialogWord((prev) => (prev ? { ...prev, rect: { left, top, bottom, width } } : prev));
+    const rect = touchPointerQuery().matches ? null : el.getBoundingClientRect();
+    setDialogWord((prev) => (prev && (rect || prev.rect) ? { ...prev, rect } : prev));
   }, []);
 
   /**
@@ -109,8 +109,13 @@ export function useWordHover() {
       hideHoveredWord();
       refreshDialogRect();
     }
+    const pointer = touchPointerQuery();
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    pointer.addEventListener("change", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      pointer.removeEventListener("change", onResize);
+    };
   }, [hideHoveredWord, refreshDialogRect]);
 
   /** `${lineIndex}:${start}` key of the open dialog word, for aria-expanded. */

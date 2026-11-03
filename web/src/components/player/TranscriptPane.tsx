@@ -1,4 +1,4 @@
-import { memo, type MouseEventHandler, type RefObject } from "react";
+import { memo, useLayoutEffect, type MouseEventHandler, type RefObject } from "react";
 
 import type { TranscriptLineData } from "../../lib/transcriptView";
 import { TranscriptLine } from "./TranscriptLine";
@@ -57,12 +57,40 @@ export const TranscriptPane = memo(function TranscriptPane({
   onResumeFollow,
 }: TranscriptPaneProps) {
   const dialogLineIndex = dialogKey === null ? -1 : Number(dialogKey.split(":", 1)[0]);
+
+  useLayoutEffect(() => {
+    const pane = containerRef.current;
+    if (!pane || !CSS.supports("content-visibility", "auto")) return;
+
+    let width: number | undefined;
+    let frame = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry || entry.contentRect.width === width) return;
+      width = entry.contentRect.width;
+      delete pane.dataset.skipOffscreen;
+      cancelAnimationFrame(frame);
+      // Let the browser remember actual row heights before skipping offscreen rows.
+      // Estimated heights would make deep seeks land on the wrong line.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          pane.dataset.skipOffscreen = "";
+        });
+      });
+    });
+    observer.observe(pane);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      delete pane.dataset.skipOffscreen;
+    };
+  }, [containerRef, lines]);
+
   return (
     <>
       <ol
         ref={containerRef}
         aria-label="Transcript"
-        className="h-full list-none overflow-y-auto p-3 sm:p-6"
+        className="transcript-list h-full list-none overflow-y-auto p-3 sm:p-6"
         onWheel={onUserScroll}
         onTouchMove={onUserScroll}
         onScroll={onScroll}

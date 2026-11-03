@@ -28,7 +28,7 @@ const props = {
 function rows(dialogKey) {
   const h = createHarness(
     pane,
-    { memo: (fn) => fn, TranscriptLine: "TranscriptLine" },
+    { memo: (fn) => fn, useLayoutEffect() {}, TranscriptLine: "TranscriptLine" },
     (module) => module.TranscriptPane,
     { ...props, dialogKey },
   );

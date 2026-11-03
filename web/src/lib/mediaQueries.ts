@@ -14,12 +14,19 @@
 
 let hoverPointerList: MediaQueryList | null = null;
 let reducedMotionList: MediaQueryList | null = null;
+let touchPointerList: MediaQueryList | null = null;
 
 /** True only on devices with a real hover capability (mouse, trackpad). */
 export function hasFinePointer(): boolean {
   if (typeof window === "undefined") return false;
   hoverPointerList ??= window.matchMedia("(hover: hover)");
   return hoverPointerList.matches;
+}
+
+/** A definition is a bottom sheet on devices whose primary input is touch. */
+export function touchPointerQuery(): MediaQueryList {
+  touchPointerList ??= window.matchMedia("(hover: none) and (pointer: coarse)");
+  return touchPointerList;
 }
 
 /** True when the user has asked for reduced motion; re-read, never frozen. */

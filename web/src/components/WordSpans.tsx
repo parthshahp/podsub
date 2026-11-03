@@ -64,7 +64,7 @@ export const WordSpans = memo(function WordSpans({
             aria-controls={
               expandedKey === `${lineIndex}:${seg.start}` ? "dictionary-dialog" : undefined
             }
-            className="-my-1 cursor-pointer rounded-sm px-px py-1 hover:bg-primary/15"
+            className="-my-1 cursor-pointer touch-manipulation rounded-sm px-px py-1 hover:bg-primary/15 active:bg-primary/25"
           >
             {seg.text}
           </button>

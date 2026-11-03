@@ -13,7 +13,8 @@ import { usePlaybackShortcuts } from "../../hooks/usePlaybackShortcuts";
 import { useTranscriptFollow } from "../../hooks/useTranscriptFollow";
 import { useWordHover } from "../../hooks/useWordHover";
 import type { ExportStatus, WordSelection } from "../../hooks/useAnkiExport";
-import { prefetchDictionary } from "../../lib/dictionary";
+import { isHanText } from "../../lib/dictionary";
+import { prefetchDictionary } from "../../lib/dictionaryClient";
 import { findActiveLineIndex, type TranscriptLineData } from "../../lib/transcriptView";
 import type { Episode } from "../../types";
 import type { WordHoverInfo } from "../WordSpans";
@@ -84,10 +85,10 @@ export const TranscriptSection = memo(function TranscriptSection({
     };
   }, [setFollow, resumeFollowRef]);
 
-  // Words are hoverable as soon as this section mounts, so start the 13 MB
-  // dictionary download now (on idle) rather than on the first hover. The
-  // prefetch is cancellable: navigating away before it starts skips it.
-  useEffect(() => prefetchDictionary(), []);
+  // Warm the worker for the first tap or hover; it does the heavy parsing.
+  useEffect(() => {
+    if (lines.some((line) => isHanText(line.text))) return prefetchDictionary();
+  }, [lines]);
 
   const {
     hoveredWord,
@@ -179,9 +180,11 @@ export const TranscriptSection = memo(function TranscriptSection({
     (e: React.MouseEvent<HTMLOListElement>) => {
       const btn = wordButtonFrom(e.target);
       if (!btn) return;
+      // Cancel an in-flight scroll and update the follow flag in the same commit.
+      handleUserScroll();
       openWord(wordInfoFrom(btn));
     },
-    [openWord],
+    [handleUserScroll, openWord],
   );
 
   // Stable per-row callback so TranscriptLine's memo() isn't defeated.
@@ -207,10 +210,6 @@ export const TranscriptSection = memo(function TranscriptSection({
   const handleResumeFollow = useCallback(() => {
     setFollow(true);
   }, [setFollow]);
-
-  useEffect(() => {
-    if (dialogWord) setFollow(false);
-  }, [dialogWord, setFollow]);
 
   // Stable popover callbacks — inline arrows here would re-render the
   // popover on every active-line change.
@@ -263,7 +262,6 @@ export const TranscriptSection = memo(function TranscriptSection({
         <DefinitionPopover
           hover={activeWord}
           dialog={dialogWord != null}
-          focusOnOpen={dialogWord != null}
           invoker={dialogWord?.invoker}
           onClose={handlePopoverClose}
           onKeep={keepHover}
