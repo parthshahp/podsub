@@ -9,7 +9,7 @@ export const PODCASTS_DIR = path.join(ROOT, "podcasts");
 // Built web UI (Vite output). Absent until `pnpm build` runs.
 export const WEB_DIST_DIR = path.join(ROOT, "web", "dist");
 
-export const MODEL = "microsoft/mai-transcribe-2";
+export const MODEL = "microsoft/mai-transcribe-2.5";
 
 // Models the server will accept for transcription (per-request override via
 // POST /api/episodes/:id/transcribe { model }). Transcripts are keyed by
@@ -26,11 +26,9 @@ export function isTranscribeModel(value: string): value is TranscribeModel {
   return (TRANSCRIBE_MODELS as readonly string[]).includes(value);
 }
 
-// Long audio must be split before sending. Measured ceiling for
-// mai-transcribe-2 via OpenRouter is ~32.5 min/request (larger → HTTP 400
-// "does not support large audio inputs"); 30 min leaves margin. Processing
-// is ~170× realtime, so a 30-min chunk takes ~10s, far under the 60s
-// upstream timeout.
+// Long audio must be split before sending. Keep the conservative 30-min
+// chunks used with MAI Transcribe 2 (measured OpenRouter ceiling ~32.5 min).
+// The limit and processing speed have not been re-measured for 2.5.
 export const CHUNK_SECONDS = 1800;
 
 // Space out chunk requests; OpenRouter providers 429 on rapid same-model fire.
