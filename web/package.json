@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @podsub/schemas build && vite",
-    "build": "pnpm --filter @podsub/schemas build && vite build && node scripts/build-pwa.mjs",
+    "dev": "pnpm --filter @podsub/server build:dict --prepare && pnpm --filter @podsub/schemas build && vite",
+    "build": "pnpm --filter @podsub/server build:dict --prepare && pnpm --filter @podsub/schemas build && vite build && node scripts/build-pwa.mjs",
     "test": "pnpm --filter @podsub/schemas build && node --test tests/*.test.mjs",
     "preview": "vite preview",
     "typecheck": "pnpm --filter @podsub/schemas build && tsc --noEmit"

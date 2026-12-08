@@ -107,13 +107,12 @@ Use these package scripts rather than calling `tsc` directly when deploying.
 
 ```
 pnpm install
-pnpm --filter @podsub/server build:dict  # generate the dictionary buckets before building the web app
 pnpm build
 PORT=3000 node server/dist/index.js
 ```
 
-Run the dictionary build again when upgrading from a release with a single
-`zh-dict.json` file so the new web build contains the lookup buckets.
+The web build prepares the lookup buckets automatically. On upgrade it can
+convert an existing `web/public/zh-dict.json` without downloading it again.
 
 The backend serves the built UI itself on `:$PORT` (default 3000), so one
 process is all you need — expose it on your LAN directly or put a reverse
@@ -182,7 +181,10 @@ existing transcripts need retranscription to pick up corrected chunk timestamps.
 ## Dictionary
 
 Chinese word-hover definitions use [CC-CEDICT](https://www.mdbg.net/chinese/dictionary)
-(CC BY-SA 4.0). The generated lookup file is gitignored; build it once with:
+(CC BY-SA 4.0). The web build and dev server reuse existing buckets, convert
+the old dictionary, or try to download CC-CEDICT if neither is present.
+If the download fails, the app can still build, but definitions need the data.
+To retry or refresh it, run the command below and rebuild if serving production.
 
 ```
 pnpm --filter @podsub/server build:dict   # → web/public/zh-dict-v1/
