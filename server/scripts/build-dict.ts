@@ -4,19 +4,15 @@
  * Output: { entries: [trad, pinyin, defs][], simp: idx[], trad: idx[] }
  * Run: pnpm --filter @podsub/server build:dict
  */
-import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 
 import type { DictData } from "../../web/src/lib/dictionary.js";
-import {
-  DICTIONARY_BUCKET_COUNT,
-  DICTIONARY_DIRECTORY,
-  dictionaryBucket,
-} from "../../web/src/lib/dictionaryBuckets.js";
+import { DICTIONARY_DIRECTORY } from "../../web/src/lib/dictionaryBuckets.js";
+import { prepareLocalDictionary, writeDictionaryBuckets } from "./dictionary-buckets.js";
 
 const CEDICT_URL = "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz";
-const OUT_DIR = path.resolve(import.meta.dirname, "../../web/public", DICTIONARY_DIRECTORY);
+const PUBLIC_DIR = path.resolve(import.meta.dirname, "../../web/public");
 
 /** Vowel → tone-marked variants, indexed by tone 1–4. */
 const TONE_VOWELS: Record<string, [string, string, string, string]> = {
@@ -83,47 +79,53 @@ function parseLine(line: string): RawEntry | null {
   return { trad, simp, pinyin: convertPinyin(pinyin), defs: defs.split("/") };
 }
 
-async function main() {
+async function downloadDictionary(): Promise<DictData> {
   process.stdout.write(`Downloading ${CEDICT_URL}…\n`);
-  const res = await fetch(CEDICT_URL);
+  const res = await fetch(CEDICT_URL, { signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`Download failed: ${res.status} ${res.statusText}`);
   const text = gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8");
 
-  const buckets = Array.from({ length: DICTIONARY_BUCKET_COUNT }, (): DictData => ({
+  const dictionary: DictData = {
     entries: [],
     simp: Object.create(null),
     trad: Object.create(null),
-  }));
-  let count = 0;
-  let skipped = 0;
+  };
   for (const line of text.split(/\r?\n/)) {
-    if (!line.trim() || line.startsWith("#")) continue;
     const entry = parseLine(line);
-    if (!entry) {
-      skipped++;
-      continue;
+    if (!entry) continue;
+    const index = dictionary.entries.length;
+    dictionary.entries.push([entry.trad, entry.pinyin, entry.defs.join("/")]);
+    (dictionary.simp[entry.simp] ??= []).push(index);
+    (dictionary.trad[entry.trad] ??= []).push(index);
+  }
+  if (dictionary.entries.length === 0) throw new Error("CC-CEDICT contained no readable entries.");
+  return dictionary;
+}
+
+async function main() {
+  const prepare = process.argv.includes("--prepare");
+  if (prepare) {
+    const local = prepareLocalDictionary(PUBLIC_DIR);
+    if (local === "ready") return;
+    if (local === "migrated") {
+      console.log(`Converted zh-dict.json to ${DICTIONARY_DIRECTORY}/.`);
+      return;
     }
-
-    const simp = buckets[dictionaryBucket(entry.simp)]!;
-    const trad = buckets[dictionaryBucket(entry.trad)]!;
-    const row: DictData["entries"][number] = [entry.trad, entry.pinyin, entry.defs.join("/")];
-
-    (simp.simp[entry.simp] ??= []).push(simp.entries.length);
-    simp.entries.push(row);
-
-    // When both spellings share a bucket, both indexes point to the same row.
-    if (trad !== simp) trad.entries.push(row);
-    (trad.trad[entry.trad] ??= []).push(trad.entries.length - 1);
-    count++;
   }
 
-  mkdirSync(OUT_DIR, { recursive: true });
-  for (const [index, bucket] of buckets.entries()) {
-    writeFileSync(path.join(OUT_DIR, `${index}.json`), JSON.stringify(bucket));
+  let dictionary: DictData;
+  try {
+    dictionary = await downloadDictionary();
+  } catch (error) {
+    if (!prepare) throw error;
+    console.warn(
+      "Dictionary unavailable. Run pnpm --filter @podsub/server build:dict, then rebuild.",
+      error,
+    );
+    return;
   }
-  process.stdout.write(
-    `Wrote ${count} entries in ${buckets.length} buckets to ${OUT_DIR} (${skipped} lines skipped)\n`,
-  );
+  writeDictionaryBuckets(PUBLIC_DIR, dictionary);
+  console.log(`Wrote ${dictionary.entries.length} dictionary entries to ${DICTIONARY_DIRECTORY}/.`);
 }
 
 main().catch((err) => {
