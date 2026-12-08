@@ -98,14 +98,22 @@ async def check_mobile(browser, reduced=False):
         await expect(close).to_be_focused()
         await expect(word).to_have_attribute("aria-expanded", "true")
         assert await page.evaluate("window.wordRectReads") == 0
-        await page.wait_for_function("window.sheetTransitions.includes('opacity')")
-        assert await page.evaluate("window.sheetTransitions.includes('transform')") == (not reduced)
+        # The loading state is readable on the first frame, even with the
+        # dictionary request still waiting and normal motion enabled.
+        assert await sheet.evaluate("""element => {
+          const rect = element.getBoundingClientRect();
+          return getComputedStyle(element).opacity === '1'
+            && rect.top < innerHeight && rect.bottom <= innerHeight + 1
+            && element.getAnimations().length === 0;
+        }""")
 
         release.set()
         await page.wait_for_function("document.querySelector('#dictionary-dialog li')?.textContent === 'to study'")
         assert "xué xí" in await sheet.text_content()
         await page.touchscreen.tap(20, 100)
         await expect(sheet).to_have_count(0)
+        assert await page.evaluate("window.sheetTransitions.includes('opacity')")
+        assert await page.evaluate("window.sheetTransitions.includes('transform')") == (not reduced)
         await expect(word).to_be_focused()
         assert await pane.evaluate("(pane) => pane.scrollTop") == before
 
