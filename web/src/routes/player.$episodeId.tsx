@@ -11,6 +11,7 @@ import { useAnkiExport } from "../hooks/useAnkiExport";
 import { useEpisodeTranscript } from "../hooks/useEpisodeTranscript";
 import { usePlaybackProgress } from "../hooks/usePlaybackProgress";
 import { usePlayer } from "../hooks/usePlayer";
+import type { EpisodeDetail } from "../types";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { kebabCase } from "../lib/kebab";
 import { podcastImageUrl } from "../lib/podcastImage";
@@ -23,26 +24,29 @@ export const Route = createFileRoute("/player/$episodeId")({
     const data = await res.json();
     if ("error" in data) throw new Error(data.error);
 
-    // No transcript yet — a normal state, not a page error; the component
-    // polls and shows progress/download based on transcribeStatus.
-    if (!data.hasTranscript) return { ...data, transcript: null };
-
-    const tRes = await api.api.episodes[":id"].transcript.$get({ param: { id: episodeId } });
-    const tData = await tRes.json();
-    if ("error" in tData) throw new Error(tData.error);
-    return { ...data, transcript: tData };
+    return data;
   },
   ...pageLoadState("episode"),
   component: EpisodePage,
 });
 
 function EpisodePage() {
-  // The loader result is the starting point; the hook polls until a
-  // transcript exists.
   const initial = Route.useLoaderData();
+  return <EpisodePlayer key={initial.episode.id} initial={initial} />;
+}
+
+function EpisodePlayer({ initial }: { initial: EpisodeDetail }) {
   const { t } = Route.useSearch();
-  const { state, postError, starting, downloadTranscript } = useEpisodeTranscript(initial);
-  const { podcast, episode, transcript, transcribeStatus, transcribeError } = state;
+  const {
+    state,
+    transcript,
+    transcriptError,
+    retryTranscript,
+    postError,
+    starting,
+    downloadTranscript,
+  } = useEpisodeTranscript(initial);
+  const { podcast, episode, hasTranscript, transcribeStatus, transcribeError } = state;
   const slug = kebabCase(podcast.title);
   const {
     audioElement,
@@ -157,6 +161,23 @@ function EpisodePage() {
             exportWord={anki.exportWord}
             resumeFollowRef={resumeFollowRef}
           />
+        ) : hasTranscript ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4">
+            {transcriptError ? (
+              <>
+                <p role="alert" className="text-sm text-error">
+                  {transcriptError}
+                </p>
+                <button type="button" className="btn btn-sm" onClick={retryTranscript}>
+                  Retry transcript
+                </button>
+              </>
+            ) : (
+              <p role="status" className="text-sm text-base-content/60">
+                Loading transcript…
+              </p>
+            )}
+          </div>
         ) : (
           <TranscriptEmptyState
             transcribeStatus={transcribeStatus}

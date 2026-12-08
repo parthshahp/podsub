@@ -42,6 +42,7 @@ async def check(browser, width):
     page.on("pageerror", lambda error: errors.append(str(error)))
     release_audio = asyncio.Event()
     audio_requested = asyncio.Event()
+    release_transcript = asyncio.Event()
 
     async def fixture(route, request):
         parsed = urlparse(request.url)
@@ -59,6 +60,7 @@ async def check(browser, width):
         elif path == "/api/episodes/e1":
             data = dict(podcast=PODCAST, episode=EPISODE, hasTranscript=True, transcribeStatus="idle", transcribeError=None)
         elif path == "/api/episodes/e1/transcript":
+            await release_transcript.wait()
             data = TRANSCRIPT
         elif path.endswith("/audio"):
             audio_requested.set()
@@ -107,6 +109,7 @@ async def check(browser, width):
     await page.get_by_role("link", name="Listen at 0:42 in 学习的故事").first.click()
     await page.wait_for_url("**/player/e1?t=41.25")
     await asyncio.wait_for(audio_requested.wait(), timeout=10)
+    await expect(page.get_by_text("Loading transcript…")).to_be_visible()
     release_audio.set()
     await page.wait_for_function("document.querySelector('audio')?.readyState >= 1")
     try:
@@ -116,6 +119,8 @@ async def check(browser, width):
         raise AssertionError(details) from error
     position = await page.locator("audio").evaluate("audio => { audio.pause(); return audio.currentTime; }")
     assert 41.25 <= position < 44, position
+    release_transcript.set()
+    await expect(page.get_by_role("list", name="Transcript")).to_be_visible()
     # A direct, fresh deep link at zero must also override the 90s resume point.
     await page.goto(BASE + "/player/e1?t=0")
     await page.wait_for_function("document.querySelector('audio')?.readyState >= 1")
