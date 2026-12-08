@@ -26,6 +26,22 @@ BUCKETS = {
 INSTRUMENT = """() => {
   window.wordRectReads = 0;
   window.sheetTransitions = [];
+  window.firstTapTimeline = [];
+  window.Worker = class extends Worker {
+    constructor(url, options) {
+      if (String(url).includes("dictionary.worker")) window.firstTapTimeline.push("worker");
+      super(url, options);
+    }
+  };
+  document.addEventListener("click", event => {
+    if (!event.target.closest("[data-word-btn]")) return;
+    requestAnimationFrame(() => {
+      const sheet = document.querySelector(".dictionary-sheet[open]");
+      if (sheet?.getBoundingClientRect().top < innerHeight) {
+        window.firstTapTimeline.push("sheet");
+      }
+    });
+  }, true);
   const getRect = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function() {
     if (this.matches("[data-word-btn]")) window.wordRectReads++;
@@ -112,6 +128,7 @@ async def check_mobile(browser, reduced=False):
         await expect(close).to_be_focused()
         await expect(word).to_have_attribute("aria-expanded", "true")
         assert await page.evaluate("window.wordRectReads") == 0
+        assert await page.evaluate("window.firstTapTimeline") == ["sheet", "worker"]
         # The loading state is readable on the first frame, even with the
         # dictionary request still waiting and normal motion enabled.
         assert await sheet.evaluate("""element => {
