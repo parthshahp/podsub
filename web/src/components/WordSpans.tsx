@@ -47,7 +47,11 @@ export const WordSpans = memo(function WordSpans({
   lineIndex,
   expandedKey,
 }: WordSpansProps) {
-  const segments = useMemo(() => tokens ?? segmentLine(text), [tokens, text]);
+  const segments = useMemo(() => {
+    if (!isHanText(text)) return null;
+    return tokens ?? segmentLine(text);
+  }, [tokens, text]);
+  if (!segments) return text;
   return (
     <>
       {segments.map((seg, i) =>
