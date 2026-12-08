@@ -1,5 +1,5 @@
 /**
- * Downloads CC-CEDICT and converts it to web/public/zh-dict.json.
+ * Downloads CC-CEDICT and converts it to dictionary buckets in web/public/.
  * CC-CEDICT is CC BY-SA 4.0 — the generated file must keep that attribution.
  * Output: { entries: [trad, pinyin, defs][], simp: idx[], trad: idx[] }
  * Run: pnpm --filter @podsub/server build:dict
@@ -8,8 +8,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 
+import type { DictData } from "../../web/src/lib/dictionary.js";
+import {
+  DICTIONARY_BUCKET_COUNT,
+  DICTIONARY_DIRECTORY,
+  dictionaryBucket,
+} from "../../web/src/lib/dictionaryBuckets.js";
+
 const CEDICT_URL = "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz";
-const OUT_PATH = path.resolve(import.meta.dirname, "../../web/public/zh-dict.json");
+const OUT_DIR = path.resolve(import.meta.dirname, "../../web/public", DICTIONARY_DIRECTORY);
 
 /** Vowel → tone-marked variants, indexed by tone 1–4. */
 const TONE_VOWELS: Record<string, [string, string, string, string]> = {
@@ -76,18 +83,18 @@ function parseLine(line: string): RawEntry | null {
   return { trad, simp, pinyin: convertPinyin(pinyin), defs: defs.split("/") };
 }
 
-type EntryTuple = [traditional: string, pinyin: string, definitions: string];
-
 async function main() {
   process.stdout.write(`Downloading ${CEDICT_URL}…\n`);
   const res = await fetch(CEDICT_URL);
   if (!res.ok) throw new Error(`Download failed: ${res.status} ${res.statusText}`);
   const text = gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8");
 
-  const entries: EntryTuple[] = [];
-  const simpIndex = new Map<string, number[]>();
-  const tradIndex = new Map<string, number[]>();
-
+  const buckets = Array.from({ length: DICTIONARY_BUCKET_COUNT }, (): DictData => ({
+    entries: [],
+    simp: Object.create(null),
+    trad: Object.create(null),
+  }));
+  let count = 0;
   let skipped = 0;
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim() || line.startsWith("#")) continue;
@@ -96,22 +103,26 @@ async function main() {
       skipped++;
       continue;
     }
-    const index = entries.length;
-    entries.push([entry.trad, entry.pinyin, entry.defs.join("/")]);
-    simpIndex.set(entry.simp, [...(simpIndex.get(entry.simp) ?? []), index]);
-    tradIndex.set(entry.trad, [...(tradIndex.get(entry.trad) ?? []), index]);
+
+    const simp = buckets[dictionaryBucket(entry.simp)]!;
+    const trad = buckets[dictionaryBucket(entry.trad)]!;
+    const row: DictData["entries"][number] = [entry.trad, entry.pinyin, entry.defs.join("/")];
+
+    (simp.simp[entry.simp] ??= []).push(simp.entries.length);
+    simp.entries.push(row);
+
+    // When both spellings share a bucket, both indexes point to the same row.
+    if (trad !== simp) trad.entries.push(row);
+    (trad.trad[entry.trad] ??= []).push(trad.entries.length - 1);
+    count++;
   }
 
-  const data = JSON.stringify({
-    entries,
-    simp: Object.fromEntries(simpIndex),
-    trad: Object.fromEntries(tradIndex),
-  });
-
-  mkdirSync(path.dirname(OUT_PATH), { recursive: true });
-  writeFileSync(OUT_PATH, data);
+  mkdirSync(OUT_DIR, { recursive: true });
+  for (const [index, bucket] of buckets.entries()) {
+    writeFileSync(path.join(OUT_DIR, `${index}.json`), JSON.stringify(bucket));
+  }
   process.stdout.write(
-    `Wrote ${OUT_PATH}\n  ${entries.length} entries, ${(data.length / 1024 / 1024).toFixed(1)} MB, ${skipped} lines skipped\n`,
+    `Wrote ${count} entries in ${buckets.length} buckets to ${OUT_DIR} (${skipped} lines skipped)\n`,
   );
 }
 

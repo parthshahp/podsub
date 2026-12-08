@@ -75,7 +75,7 @@ async def check(browser, width):
             return await route.fulfill(headers=headers, content_type="audio/wav", body=AUDIO)
         elif path.endswith("/playback") or path == "/api/anki":
             data = {"result": 6, "error": None}
-        elif path == "/zh-dict.json":
+        elif path.startswith("/zh-dict-v1/"):
             data = {"entries": [], "simp": {}, "trad": {}}
         else:
             assert request.url.startswith(BASE), f"Unexpected external request: {request.url}"
