@@ -39,13 +39,13 @@ export function lookupDefinition(lookup: DictionaryLookup): Promise<WordMatch | 
   return new Promise((resolve, reject) => {
     const instance = getWorker();
     const id = nextId++;
-    instance.postMessage({ type: "lookup", id, ...lookup } satisfies DictionaryRequest);
+    instance.postMessage({ id, ...lookup } satisfies DictionaryRequest);
     pending.set(id, { resolve, reject });
   });
 }
 
-/** Warm the dictionary after the player has had time to load, including on touch. */
-export function prefetchDictionary(): () => void {
+/** Start the small worker after the player has loaded. Data is fetched on demand. */
+export function warmDictionaryWorker(): () => void {
   const connection = (
     navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string };
@@ -57,7 +57,7 @@ export function prefetchDictionary(): () => void {
   const warm = () => {
     if (worker) return;
     try {
-      getWorker().postMessage({ type: "warm" } satisfies DictionaryRequest);
+      getWorker();
     } catch {
       // The next explicit lookup can retry and report errors in the sheet.
     }

@@ -16,8 +16,13 @@ EPISODE = dict(id="e1", title="学习的故事", audioUrl="https://example.test/
                durationSec=900, positionSec=0, hasTranscript=True)
 TEXT = "今天我们一起学习中文，慢慢学习新的东西。"
 TRANSCRIPT = dict(lines=[dict(start=i * 2, text=TEXT * (1 + i % 3)) for i in range(450)], words=[])
-DICTIONARY = dict(entries=[["學習", "xué xí", "to study"], ["中文", "zhōng wén", "Chinese language"]],
-                  simp={"学习": [0]}, trad={"學習": [0], "中文": [1]})
+STUDY_BUCKET = f"/zh-dict-v1/{ord('学') % 256}.json"
+CHINESE_BUCKET = f"/zh-dict-v1/{ord('中') % 256}.json"
+BUCKETS = {
+    STUDY_BUCKET: dict(entries=[["學習", "xué xí", "to study"]], simp={"学习": [0]}, trad={}),
+    CHINESE_BUCKET: dict(entries=[["中文", "zhōng wén", "Chinese language"]],
+                         simp={"中文": [0]}, trad={"中文": [0]}),
+}
 INSTRUMENT = """() => {
   window.wordRectReads = 0;
   window.sheetTransitions = [];
@@ -50,10 +55,10 @@ async def open_player(browser, mobile, reduced=False):
 
     async def fixture(route, request):
         path = urlparse(request.url).path
-        if path == "/zh-dict.json":
+        if path.startswith("/zh-dict-v1/"):
             requests.append(path)
             await release.wait()
-            return await route.fulfill(json=DICTIONARY)
+            return await route.fulfill(json=BUCKETS[path])
         if path == "/api/episodes/e1":
             return await route.fulfill(json=dict(podcast=PODCAST, episode=EPISODE, hasTranscript=True))
         if path.endswith("/transcript"):
@@ -113,7 +118,7 @@ async def check_mobile(browser, reduced=False):
         await expect(sheet).to_have_count(0)
         await expect(word).to_be_focused()
         await expect(word).to_have_attribute("aria-expanded", "false")
-        assert len(requests) == 1
+        assert requests == [STUDY_BUCKET]
 
         # A jump into unvisited, variably sized rows must still follow the line.
         await page.locator('input[aria-label="Seek"]').evaluate("""(slider) => {
@@ -135,7 +140,7 @@ async def check_mobile(browser, reduced=False):
 
 
 async def check_desktop(browser):
-    page, release, _ = await open_player(browser, mobile=False)
+    page, release, requests = await open_player(browser, mobile=False)
     release.set()
     try:
         word = page.locator('[data-word="中文"]').first
@@ -151,6 +156,9 @@ async def check_desktop(browser):
         await page.keyboard.press("Escape")
         await expect(popover).to_have_count(0)
         await expect(word).to_be_focused()
+        await page.locator('[data-word="学习"]').first.click()
+        await page.wait_for_function("document.querySelector('#dictionary-dialog li')?.textContent === 'to study'")
+        assert requests == [CHINESE_BUCKET, STUDY_BUCKET]
     finally:
         await page.context.close()
 

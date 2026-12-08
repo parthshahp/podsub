@@ -14,7 +14,7 @@ import { useTranscriptFollow } from "../../hooks/useTranscriptFollow";
 import { useWordHover } from "../../hooks/useWordHover";
 import type { ExportStatus, WordSelection } from "../../hooks/useAnkiExport";
 import { isHanText } from "../../lib/dictionary";
-import { prefetchDictionary } from "../../lib/dictionaryClient";
+import { warmDictionaryWorker } from "../../lib/dictionaryClient";
 import { findActiveLineIndex, type TranscriptLineData } from "../../lib/transcriptView";
 import type { Episode } from "../../types";
 import type { WordHoverInfo } from "../WordSpans";
@@ -85,9 +85,9 @@ export const TranscriptSection = memo(function TranscriptSection({
     };
   }, [setFollow, resumeFollowRef]);
 
-  // Warm the worker for the first tap or hover; it does the heavy parsing.
+  // Start the worker during idle time so a tap can immediately request its bucket.
   useEffect(() => {
-    if (lines.some((line) => isHanText(line.text))) return prefetchDictionary();
+    if (lines.some((line) => isHanText(line.text))) return warmDictionaryWorker();
   }, [lines]);
 
   const {

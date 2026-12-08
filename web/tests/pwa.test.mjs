@@ -80,7 +80,7 @@ test("static build assets remain available offline", async () => {
 
 test("API, media, dictionary, third-party and non-GET requests bypass the worker", () => {
   const w = worker();
-  for (const path of ["/api", "/api/episodes", "/api/episodes/1/audio", "/p/audio.mp3", "/zh-dict.json", "https://cdn.test/audio.mp3", "/assets/app.js?v=2"]) {
+  for (const path of ["/api", "/api/episodes", "/api/episodes/1/audio", "/p/audio.mp3", "/zh-dict-v1/0.json", "https://cdn.test/audio.mp3", "/assets/app.js?v=2"]) {
     assert.equal(w.request(path), undefined, path);
   }
   assert.equal(w.request("/api/missing", { mode: "navigate" }), undefined);
@@ -127,7 +127,8 @@ test("build generates deterministic, content-versioned workers without caching d
     await writeFile(join(temp, "service-worker.js"), template);
     await mkdir(join(temp, "dist/assets/nested"), { recursive: true });
     await mkdir(join(temp, "dist/icons"));
-    for (const file of ["offline.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "assets/app.js", "assets/nested/chunk.js", "zh-dict.json"]) {
+    await mkdir(join(temp, "dist/zh-dict-v1"));
+    for (const file of ["offline.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "assets/app.js", "assets/nested/chunk.js", "zh-dict-v1/0.json"]) {
       await writeFile(join(temp, "dist", file), file);
     }
     let buildNumber = 0;
@@ -138,7 +139,7 @@ test("build generates deterministic, content-versioned workers without caching d
     const first = await build();
     assert.equal(await build(), first);
     assert.ok(first.includes('"/assets/nested/chunk.js"'));
-    assert.ok(!first.includes('"/zh-dict.json"'));
+    assert.ok(!first.includes('"/zh-dict-v1/0.json"'));
     assert.ok(!first.includes("__CACHE_VERSION__"));
     await writeFile(join(temp, "dist/assets/app.js"), "changed");
     assert.notEqual(await build(), first);

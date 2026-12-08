@@ -95,7 +95,7 @@ async def fixture(route, request, controls):
         else:
             raise AssertionError(f"Unexpected API request: {request.method} {path}")
         return await route.fulfill(content_type="application/json", body=json.dumps(data))
-    if path == "/zh-dict.json":
+    if path.startswith("/zh-dict-v1/"):
         return await route.fulfill(content_type="application/json", body=json.dumps({"entries": [], "simp": {}, "trad": {}}))
     assert request.url.startswith(BASE), f"Unexpected external request: {request.url}"
     return await route.continue_()

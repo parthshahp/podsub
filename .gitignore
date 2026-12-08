@@ -23,6 +23,7 @@ dist/
 
 # generated from CC-CEDICT by `pnpm --filter @podsub/server build:dict`
 web/public/zh-dict.json
+web/public/zh-dict-v1/
 
 # generated transcripts (re-transcribing costs API money; remove this line
 # if you'd rather commit them so deploys don't re-pay)

@@ -1,12 +1,4 @@
-import {
-  memo,
-  startTransition,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { WordMatch } from "../lib/dictionary";
 import { lookupDefinition } from "../lib/dictionaryClient";
@@ -128,7 +120,7 @@ export const DefinitionPopover = memo(function DefinitionPopover({
   useEffect(() => {
     let cancelled = false;
     const update = (match: WordMatch | null | "error") => {
-      if (!cancelled) startTransition(() => setResult({ word, lineText, start, match }));
+      if (!cancelled) setResult({ word, lineText, start, match });
     };
     void lookupDefinition({ word, lineText, start }).then(update, () => update("error"));
     return () => {

@@ -19,7 +19,7 @@
 
 html[data-motion-input="pointer"] .dictionary-sheet[open] {
   --sheet-hidden-transform: translateY(100%);
-  --sheet-enter-duration: 220ms;
+  --sheet-enter-duration: 160ms;
   --sheet-exit-duration: 140ms;
   transition:
     transform var(--sheet-enter-duration) cubic-bezier(0.32, 0.72, 0, 1),
