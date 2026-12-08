@@ -25,11 +25,13 @@ export function animateScrollTo(
 ) {
   const start = container.scrollTop;
   const delta = target - start;
+  let lastTop = start;
   // Report the post-clamp value actually in effect: a target past the end
   // must not read back as a scroll position we never wrote.
   const write = (top: number) => {
     container.scrollTop = top;
-    onWrite?.(container.scrollTop);
+    lastTop = container.scrollTop;
+    onWrite?.(lastTop);
   };
   // Read reduced motion at animation start; the cached list keeps `.matches` live.
   if (Math.abs(delta) < 1) return () => {};
@@ -40,9 +42,12 @@ export function animateScrollTo(
   let raf = 0;
   const t0 = performance.now();
   function tick(now: number) {
-    const t = Math.min((now - t0) / duration, 1);
-    const eased = 1 - (1 - t) ** 3;
-    write(start + delta * eased);
+    // A callback in the current frame can have a timestamp before t0.
+    const t = Math.max(0, Math.min((now - t0) / duration, 1));
+    const eased = t * t * (3 - 2 * t);
+    const top = start + delta * eased;
+    // Avoid writing positions that round to the same pixel on mobile.
+    if (Math.abs(top - lastTop) >= 1 || (t === 1 && top !== lastTop)) write(top);
     if (t < 1) raf = requestAnimationFrame(tick);
   }
   raf = requestAnimationFrame(tick);
