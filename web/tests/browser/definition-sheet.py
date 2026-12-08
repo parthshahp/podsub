@@ -39,7 +39,7 @@ INSTRUMENT = """() => {
 }"""
 
 
-async def open_player(browser, mobile, reduced=False):
+async def open_player(browser, mobile, reduced=False, start=None):
     context = await browser.new_context(
         viewport={"width": 390 if mobile else 1280, "height": 844},
         has_touch=mobile, is_mobile=mobile, service_workers="block",
@@ -64,6 +64,10 @@ async def open_player(browser, mobile, reduced=False):
         if path.endswith("/transcript"):
             data = TRANSCRIPT if mobile else dict(lines=TRANSCRIPT["lines"][:30], words=[])
             return await route.fulfill(json=data)
+        if path.endswith("/audio") and start is not None:
+            # Leave metadata loading while the player positions the transcript.
+            await release.wait()
+            return await route.abort()
         if path.endswith("/playback"):
             return await route.fulfill(json={"ok": True})
         if path.startswith("/api/"):
@@ -72,7 +76,7 @@ async def open_player(browser, mobile, reduced=False):
 
     await context.route("**/*", fixture)
     page = await context.new_page()
-    await page.goto(BASE + "/player/e1")
+    await page.goto(BASE + "/player/e1" + (f"?t={start}" if start is not None else ""))
     await page.evaluate(INSTRUMENT)
     return page, release, requests
 
@@ -80,12 +84,22 @@ async def open_player(browser, mobile, reduced=False):
 async def check_mobile(browser, reduced=False):
     page, release, requests = await open_player(browser, mobile=True, reduced=reduced)
     try:
-        pane = page.locator('ol[aria-label="Transcript"]')
-        await page.locator(".transcript-list[data-skip-offscreen]").wait_for(state="attached")
+        pane = page.locator(".transcript-scroll")
+        rows = page.locator("ol.transcript-list > li")
+        await expect(rows.first).to_have_attribute("aria-setsize", str(len(TRANSCRIPT["lines"])))
+        assert await rows.count() < 30
         await pane.evaluate("(pane) => pane.scrollTop = 1000")
-        # Hit-test a word near the middle of the pane without scrolling it into view.
-        word = page.locator('[data-word="学习"]').nth(35)
-        await word.scroll_into_view_if_needed()
+        await expect(page.get_by_text("↓ Auto-scroll", exact=True)).to_be_visible()
+        # Capture a stable word in the viewport rather than an ordinal in the window.
+        row, start = await pane.evaluate("""pane => {
+          const {top, bottom} = pane.getBoundingClientRect();
+          const word = [...pane.querySelectorAll('[data-word="学习"]')].find(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.top > top + 50 && rect.bottom < bottom - 60;
+          });
+          return [word.dataset.lineIndex, word.dataset.start];
+        }""")
+        word = page.locator(f'[data-line-index="{row}"][data-start="{start}"]')
         await page.evaluate("window.wordRectReads = 0")
         before = await pane.evaluate("(pane) => pane.scrollTop")
         async with page.expect_worker() as worker:
@@ -122,6 +136,10 @@ async def check_mobile(browser, reduced=False):
         await page.wait_for_function("document.querySelector('#dictionary-dialog li')?.textContent === 'to study'")
         await expect(close).to_be_focused()
         assert await page.evaluate("window.sheetTransitions") == []
+        # Changing the scroll window while a dialog is open must keep its invoker.
+        await pane.evaluate("(pane) => pane.scrollTop += 4000")
+        await page.wait_for_function(f"!document.querySelector('li[data-index=\"{int(row) + 1}\"]')")
+        await expect(word).to_have_count(1)
         await page.keyboard.press("Escape")
         await expect(sheet).to_have_count(0)
         await expect(word).to_be_focused()
@@ -135,12 +153,31 @@ async def check_mobile(browser, reduced=False):
           slider.dispatchEvent(new Event("input", { bubbles: true }));
         }""")
         await page.wait_for_function("""() => {
-          const pane = document.querySelector(".transcript-list");
+          const pane = document.querySelector(".transcript-scroll");
           const line = pane.querySelector("li[aria-current]");
           if (line?.querySelector("time").dateTime !== "PT520S") return false;
           const a = pane.getBoundingClientRect(), b = line.getBoundingClientRect();
           return Math.abs(a.top + a.bottom - b.top - b.bottom) <= 4;
         }""")
+        await expect(page.get_by_text("↓ Auto-scroll", exact=True)).to_have_count(0)
+        assert await rows.count() < 30
+        await expect(rows.filter(has=page.locator('time[datetime="PT520S"]'))).to_have_attribute("aria-posinset", "261")
+    finally:
+        release.set()
+        await page.context.close()
+
+
+async def check_mobile_initial_seek(browser):
+    page, release, _ = await open_player(browser, mobile=True, start=720)
+    try:
+        await page.wait_for_function("""() => {
+          const pane = document.querySelector(".transcript-scroll");
+          const row = pane?.querySelector('li[aria-current="true"]');
+          if (row?.querySelector("time").dateTime !== "PT720S") return false;
+          const a = pane.getBoundingClientRect(), b = row.getBoundingClientRect();
+          return Math.abs(a.top + a.bottom - b.top - b.bottom) <= 4;
+        }""")
+        await expect(page.locator("li[aria-current=true]")).to_have_attribute("aria-posinset", "361")
         await expect(page.get_by_text("↓ Auto-scroll", exact=True)).to_have_count(0)
     finally:
         release.set()
@@ -177,6 +214,7 @@ async def main():
         browser = await getattr(playwright, name).launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         await check_mobile(browser)
         await check_mobile(browser, reduced=True)
+        await check_mobile_initial_seek(browser)
         await check_desktop(browser)
         await browser.close()
         print(f"Definition sheet checks passed in {name}")
