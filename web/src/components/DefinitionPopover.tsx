@@ -122,11 +122,24 @@ export const DefinitionPopover = memo(function DefinitionPopover({
     const update = (match: WordMatch | null | "error") => {
       if (!cancelled) setResult({ word, lineText, start, match });
     };
-    void lookupDefinition({ word, lineText, start }).then(update, () => update("error"));
+    const lookup = () => {
+      void lookupDefinition({ word, lineText, start }).then(update, () => update("error"));
+    };
+    let timer: number | undefined;
+    // React can run a tap's effects before paint. Start the touch lookup in
+    // a task after the first rendering opportunity, even when the worker is cold.
+    const frame = sheet
+      ? requestAnimationFrame(() => {
+          timer = window.setTimeout(lookup, 0);
+        })
+      : undefined;
+    if (!sheet) lookup();
     return () => {
       cancelled = true;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
     };
-  }, [word, lineText, start]);
+  }, [word, lineText, start, sheet]);
 
   // The native sheet handles Escape through its cancel event.
   useEffect(() => {
