@@ -17,11 +17,11 @@ type AnimateScrollOptions = {
   onWrite?: (top: number) => void;
 };
 
-/** Ease-in-out cubic scroll; re-invoking cancels the previous run. */
+/** Scroll promptly toward a nearby line and ease out near the target. */
 export function animateScrollTo(
   container: HTMLElement,
   target: number,
-  { duration = 300, onWrite }: AnimateScrollOptions = {},
+  { duration = 180, onWrite }: AnimateScrollOptions = {},
 ) {
   const start = container.scrollTop;
   const delta = target - start;
@@ -32,7 +32,8 @@ export function animateScrollTo(
     onWrite?.(container.scrollTop);
   };
   // Read reduced motion at animation start; the cached list keeps `.matches` live.
-  if (prefersReducedMotion() || duration <= 0 || Math.abs(delta) < 1) {
+  if (Math.abs(delta) < 1) return () => {};
+  if (prefersReducedMotion() || duration <= 0) {
     write(target);
     return () => {};
   }
@@ -40,7 +41,7 @@ export function animateScrollTo(
   const t0 = performance.now();
   function tick(now: number) {
     const t = Math.min((now - t0) / duration, 1);
-    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const eased = 1 - (1 - t) ** 3;
     write(start + delta * eased);
     if (t < 1) raf = requestAnimationFrame(tick);
   }

@@ -4,14 +4,14 @@ import { createHarness, elements, loadScript } from "./helpers/hookHarness.mjs";
 
 const pane = await loadScript(
   new URL("../src/components/player/TranscriptPane.tsx", import.meta.url),
-  "TranscriptPane",
+  "TranscriptPane, TranscriptRows",
 );
 const words = await loadScript(
   new URL("../src/components/WordSpans.tsx", import.meta.url),
   "WordSpans",
 );
 const props = {
-  lines: Array.from({ length: 12 }, (_, i) => ({ start: i, text: `Line ${i}` })),
+  lines: Array.from({ length: 105 }, (_, i) => ({ start: i, text: `Line ${i}` })),
   activeIdx: 0,
   follow: true,
   containerRef: { current: null },
@@ -26,13 +26,17 @@ const props = {
 };
 
 function rows(dialogKey) {
+  let group;
   const h = createHarness(
     pane,
     { memo: (fn) => fn, useLayoutEffect() {}, TranscriptLine: "TranscriptLine" },
-    (module) => module.TranscriptPane,
+    (module) => {
+      group = module.TranscriptRows;
+      return module.TranscriptPane;
+    },
     { ...props, dialogKey },
   );
-  return elements(h.render(), "TranscriptLine").map((row) => row.props);
+  return elements(h.render(), group).flatMap(({ props }) => group(props).map((row) => row.props));
 }
 function changedRows(before, after) {
   return after.flatMap((row, i) =>
@@ -42,13 +46,13 @@ function changedRows(before, after) {
 
 test("opening, moving and closing the dialog changes props only on affected rows", () => {
   const closed = rows(null);
-  const opened = rows("1:0");
-  const moved = rows("10:3");
-  assert.deepEqual(changedRows(closed, opened), [1]);
-  assert.deepEqual(changedRows(opened, moved), [1, 10]);
-  assert.deepEqual(changedRows(moved, rows(null)), [10]);
-  assert.equal(moved[1].dialogKey, null, "line 1 must not match the line 10 key");
-  assert.equal(moved[10].dialogKey, "10:3");
+  const opened = rows("10:0");
+  const moved = rows("100:3");
+  assert.deepEqual(changedRows(closed, opened), [10]);
+  assert.deepEqual(changedRows(opened, moved), [10, 100]);
+  assert.deepEqual(changedRows(moved, rows(null)), [100]);
+  assert.equal(moved[10].dialogKey, null, "line 10 must not match the line 100 key");
+  assert.equal(moved[100].dialogKey, "100:3");
 });
 
 test("switching words within the same line only invalidates that row", () => {
