@@ -74,17 +74,6 @@ export const TranscriptSection = memo(function TranscriptSection({
     findActiveLineIndex(lines, getTime()),
   );
 
-  const { containerRef, follow, setFollow, handleUserScroll, handleScrollDivert } =
-    useTranscriptFollow(activeIdx);
-
-  // Let sibling seeks (player bar slider, shortcuts elsewhere) resume follow.
-  useEffect(() => {
-    resumeFollowRef.current = () => setFollow(true);
-    return () => {
-      resumeFollowRef.current = null;
-    };
-  }, [setFollow, resumeFollowRef]);
-
   // Start the worker during idle time so a tap can immediately request its bucket.
   useEffect(() => {
     if (lines.some((line) => isHanText(line.text))) return warmDictionaryWorker();
@@ -105,6 +94,36 @@ export const TranscriptSection = memo(function TranscriptSection({
   // Activated dialog takes precedence over the hover preview.
   const activeWord = dialogWord ?? hoveredWord;
 
+  const [explanation, setExplanation] = useState<{
+    index: number;
+    line: TranscriptLineData;
+    model: ExplanationModel;
+    invoker: HTMLButtonElement;
+  } | null>(null);
+  const {
+    containerRef,
+    follow,
+    setFollow,
+    handleUserScroll,
+    handleScrollDivert,
+    virtualRows,
+    virtualHeight,
+    measureRow,
+    trackFocus,
+  } = useTranscriptFollow(
+    activeIdx,
+    lines.length,
+    dialogWord?.lineIndex ?? explanation?.index ?? -1,
+  );
+
+  // Let sibling seeks (player bar slider, shortcuts elsewhere) resume follow.
+  useEffect(() => {
+    resumeFollowRef.current = () => setFollow(true);
+    return () => {
+      resumeFollowRef.current = null;
+    };
+  }, [setFollow, resumeFollowRef]);
+
   usePlaybackShortcuts({ episode, lines, activeIdx, togglePlay, seek, setFollow });
 
   // Ref mirror of lines for the delegated word handlers below — reading
@@ -113,12 +132,6 @@ export const TranscriptSection = memo(function TranscriptSection({
   const linesRef = useRef(lines);
   linesRef.current = lines;
 
-  const [explanation, setExplanation] = useState<{
-    index: number;
-    line: TranscriptLineData;
-    model: ExplanationModel;
-    invoker: HTMLButtonElement;
-  } | null>(null);
   const handleExplainLine = useCallback(
     (index: number, invoker: HTMLButtonElement) => {
       const line = linesRef.current[index];
@@ -238,6 +251,10 @@ export const TranscriptSection = memo(function TranscriptSection({
         follow={follow}
         dialogKey={dialogKey}
         containerRef={containerRef}
+        virtualRows={virtualRows}
+        virtualHeight={virtualHeight}
+        measureRow={measureRow}
+        trackFocus={trackFocus}
         onSeekLine={handleSeekLine}
         onExplainLine={handleExplainLine}
         onWordOver={handleWordOver}

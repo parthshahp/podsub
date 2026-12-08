@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type RefCallback } from "react";
 
 import { formatClock } from "../../lib/format";
 import { hasFinePointer } from "../../lib/mediaQueries";
@@ -10,6 +10,9 @@ type TranscriptLineProps = {
   line: TranscriptLineData;
   index: number;
   isActive: boolean;
+  virtualStart?: number;
+  totalRows?: number;
+  measureRow?: RefCallback<HTMLLIElement>;
   /** `${lineIndex}:${start}` key of the word whose dialog is open, if any. */
   dialogKey?: string | null;
   onSeek: (start: number) => void;
@@ -32,6 +35,9 @@ export const TranscriptLine = memo(function TranscriptLine({
   line,
   index,
   isActive,
+  virtualStart,
+  totalRows,
+  measureRow,
   dialogKey,
   onSeek,
   onExplain,
@@ -39,8 +45,15 @@ export const TranscriptLine = memo(function TranscriptLine({
   const timeLabel = formatClock(line.start);
   return (
     <li
+      ref={measureRow}
+      data-index={index}
+      aria-posinset={totalRows === undefined ? undefined : index + 1}
+      aria-setsize={totalRows}
+      style={
+        virtualStart === undefined ? undefined : { transform: `translateY(${virtualStart}px)` }
+      }
       aria-current={isActive ? true : undefined}
-      className={`group flex cursor-pointer items-start gap-1 rounded-md px-2 py-2 text-[18px] leading-[2] md:py-1.5 md:leading-relaxed [@media(hover:none)]:cursor-default ${
+      className={`${virtualStart !== undefined ? "absolute inset-x-3 top-0 sm:inset-x-6" : ""} group flex cursor-pointer items-start gap-1 rounded-md px-2 py-2 text-[18px] leading-[2] md:py-1.5 md:leading-relaxed [@media(hover:none)]:cursor-default ${
         isActive ? "bg-primary/30 shadow-[inset_3px_0_0_var(--color-primary)]" : "hover:bg-base-200"
       }`}
       onClick={(e) => {

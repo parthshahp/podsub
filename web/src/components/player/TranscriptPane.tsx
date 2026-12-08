@@ -1,4 +1,6 @@
-import { memo, useLayoutEffect, useMemo, type MouseEventHandler, type RefObject } from "react";
+import type { VirtualItem } from "@tanstack/react-virtual";
+import { memo, useMemo } from "react";
+import type { FocusEventHandler, MouseEventHandler, RefCallback, RefObject } from "react";
 
 import type { TranscriptLineData } from "../../lib/transcriptView";
 import { TranscriptLine } from "./TranscriptLine";
@@ -8,7 +10,11 @@ type TranscriptPaneProps = {
   activeIdx: number;
   follow: boolean;
   dialogKey: string | null;
-  containerRef: RefObject<HTMLOListElement | null>;
+  containerRef: RefObject<HTMLDivElement | null>;
+  virtualRows: VirtualItem[] | null;
+  virtualHeight: number;
+  measureRow: RefCallback<HTMLLIElement>;
+  trackFocus: FocusEventHandler<HTMLOListElement>;
   onSeekLine: (start: number) => void;
   onExplainLine: (index: number, invoker: HTMLButtonElement) => void;
   /**
@@ -84,6 +90,10 @@ export const TranscriptPane = memo(function TranscriptPane({
   follow,
   dialogKey,
   containerRef,
+  virtualRows,
+  virtualHeight,
+  measureRow,
+  trackFocus,
   onSeekLine,
   onExplainLine,
   onWordOver,
@@ -93,73 +103,71 @@ export const TranscriptPane = memo(function TranscriptPane({
   onScroll,
   onResumeFollow,
 }: TranscriptPaneProps) {
+  const isVirtual = virtualRows != null;
   const rowGroups = useMemo(() => {
+    if (isVirtual) return [];
     const groups: TranscriptLineData[][] = [];
     for (let start = 0; start < lines.length; start += ROWS_PER_GROUP) {
       groups.push(lines.slice(start, start + ROWS_PER_GROUP));
     }
     return groups;
-  }, [lines]);
+  }, [isVirtual, lines]);
   const dialogLineIndex = dialogKey === null ? -1 : Number(dialogKey.split(":", 1)[0]);
-
-  useLayoutEffect(() => {
-    const pane = containerRef.current;
-    if (!pane || !CSS.supports("content-visibility", "auto")) return;
-
-    let width: number | undefined;
-    let frame = 0;
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry || entry.contentRect.width === width) return;
-      width = entry.contentRect.width;
-      delete pane.dataset.skipOffscreen;
-      cancelAnimationFrame(frame);
-      // Let the browser remember actual row heights before skipping offscreen rows.
-      // Estimated heights would make deep seeks land on the wrong line.
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => {
-          pane.dataset.skipOffscreen = "";
-        });
-      });
-    });
-    observer.observe(pane);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      delete pane.dataset.skipOffscreen;
-    };
-  }, [containerRef, lines]);
 
   return (
     <>
-      <ol
+      <div
         ref={containerRef}
-        aria-label="Transcript"
-        className="transcript-list h-full list-none overflow-y-auto p-3 sm:p-6"
+        className={`transcript-scroll h-full overflow-y-auto ${virtualRows ? "[overflow-anchor:none]" : ""}`}
         onWheel={onUserScroll}
         onTouchMove={onUserScroll}
         onScroll={onScroll}
-        onMouseOver={onWordOver}
-        onMouseOut={onWordOut}
-        onClick={onWordClick}
       >
-        {rowGroups.map((group, groupIndex) => {
-          const start = groupIndex * ROWS_PER_GROUP;
-          const contains = (index: number) => index >= start && index < start + group.length;
-          const hasDialog = contains(dialogLineIndex);
-          return (
-            <TranscriptRows
-              key={start}
-              lines={group}
-              start={start}
-              activeIdx={contains(activeIdx) ? activeIdx : -1}
-              dialogKey={hasDialog ? dialogKey : null}
-              dialogLineIndex={hasDialog ? dialogLineIndex : -1}
-              onSeekLine={onSeekLine}
-              onExplainLine={onExplainLine}
-            />
-          );
-        })}
-      </ol>
+        <ol
+          role="list"
+          aria-label="Transcript"
+          className={`transcript-list list-none ${virtualRows ? "relative" : "p-3 sm:p-6"}`}
+          style={virtualRows ? { height: virtualHeight } : undefined}
+          onFocus={virtualRows ? trackFocus : undefined}
+          onBlur={virtualRows ? trackFocus : undefined}
+          onMouseOver={onWordOver}
+          onMouseOut={onWordOut}
+          onClick={onWordClick}
+        >
+          {virtualRows
+            ? virtualRows.map(({ index, start }) => (
+                <TranscriptLine
+                  key={index}
+                  line={lines[index]!}
+                  index={index}
+                  isActive={index === activeIdx}
+                  dialogKey={index === dialogLineIndex ? dialogKey : null}
+                  onSeek={onSeekLine}
+                  onExplain={onExplainLine}
+                  virtualStart={start}
+                  totalRows={lines.length}
+                  measureRow={measureRow}
+                />
+              ))
+            : rowGroups.map((group, groupIndex) => {
+                const start = groupIndex * ROWS_PER_GROUP;
+                const contains = (index: number) => index >= start && index < start + group.length;
+                const hasDialog = contains(dialogLineIndex);
+                return (
+                  <TranscriptRows
+                    key={start}
+                    lines={group}
+                    start={start}
+                    activeIdx={contains(activeIdx) ? activeIdx : -1}
+                    dialogKey={hasDialog ? dialogKey : null}
+                    dialogLineIndex={hasDialog ? dialogLineIndex : -1}
+                    onSeekLine={onSeekLine}
+                    onExplainLine={onExplainLine}
+                  />
+                );
+              })}
+        </ol>
+      </div>
       {!follow && (
         <button
           className="btn absolute bottom-4 left-1/2 min-h-11 -translate-x-1/2 rounded-full shadow-md"

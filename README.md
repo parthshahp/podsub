@@ -42,6 +42,9 @@ works with even one-character Chinese queries and ignores letter case; pinyin,
 fuzzy matching, simplified/traditional conversion, and phrases spanning separate
 transcript passages are not included.
 
+On touch devices, long transcripts show only nearby lines in the player.
+Use **Search** to find words anywhere in the episode.
+
 Search stays in SQLite: a small derived passage table reuses the original word
 timestamps, without a separate search service, full-text index, or generated audio
 clips. Existing transcripts are backfilled on server startup; transcription writes
