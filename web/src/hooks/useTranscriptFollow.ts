@@ -24,15 +24,17 @@ export function useTranscriptFollow(activeIdx: number) {
     const container = containerRef.current;
     const el = container?.children[activeIdx] as HTMLElement | undefined;
     if (!container || !el) return;
-    const containerRect = container.getBoundingClientRect();
-    const target =
-      container.scrollTop +
-      el.getBoundingClientRect().top -
-      containerRect.top -
-      containerRect.height / 2 +
-      el.getBoundingClientRect().height / 2;
+    const { top, height } = container.getBoundingClientRect();
+    const line = el.getBoundingClientRect();
+    const delta = line.top + line.height / 2 - (top + height / 2);
+    const target = Math.max(
+      0,
+      Math.min(container.scrollTop + delta, container.scrollHeight - container.clientHeight),
+    );
     cancelScrollRef.current?.();
     cancelScrollRef.current = animateScrollTo(container, target, {
+      // Seeks across several screens should land immediately.
+      duration: Math.abs(target - container.scrollTop) > height ? 0 : undefined,
       onWrite: (top) => {
         selfScrollTopRef.current = top;
       },

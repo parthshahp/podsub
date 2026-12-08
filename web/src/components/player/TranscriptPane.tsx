@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, type MouseEventHandler, type RefObject } from "react";
+import { memo, useLayoutEffect, useMemo, type MouseEventHandler, type RefObject } from "react";
 
 import type { TranscriptLineData } from "../../lib/transcriptView";
 import { TranscriptLine } from "./TranscriptLine";
@@ -25,6 +25,43 @@ type TranscriptPaneProps = {
   onScroll: () => void;
   onResumeFollow: () => void;
 };
+
+const ROWS_PER_GROUP = 32;
+
+type TranscriptRowsProps = Pick<
+  TranscriptPaneProps,
+  "lines" | "activeIdx" | "dialogKey" | "onSeekLine" | "onExplainLine"
+> & {
+  start: number;
+  dialogLineIndex: number;
+};
+
+// Group rows without adding DOM wrappers. Only the groups containing the
+// previous and next highlights (or open word) need to visit their rows.
+const TranscriptRows = memo(function TranscriptRows({
+  lines,
+  start,
+  activeIdx,
+  dialogKey,
+  dialogLineIndex,
+  onSeekLine,
+  onExplainLine,
+}: TranscriptRowsProps) {
+  return lines.map((line, offset) => {
+    const index = start + offset;
+    return (
+      <TranscriptLine
+        key={index}
+        line={line}
+        index={index}
+        isActive={index === activeIdx}
+        dialogKey={index === dialogLineIndex ? dialogKey : null}
+        onSeek={onSeekLine}
+        onExplain={onExplainLine}
+      />
+    );
+  });
+});
 
 /**
  * Transcript scroll pane: line rows plus the auto-scroll resume button.
@@ -56,6 +93,13 @@ export const TranscriptPane = memo(function TranscriptPane({
   onScroll,
   onResumeFollow,
 }: TranscriptPaneProps) {
+  const rowGroups = useMemo(() => {
+    const groups: TranscriptLineData[][] = [];
+    for (let start = 0; start < lines.length; start += ROWS_PER_GROUP) {
+      groups.push(lines.slice(start, start + ROWS_PER_GROUP));
+    }
+    return groups;
+  }, [lines]);
   const dialogLineIndex = dialogKey === null ? -1 : Number(dialogKey.split(":", 1)[0]);
 
   useLayoutEffect(() => {
@@ -98,17 +142,23 @@ export const TranscriptPane = memo(function TranscriptPane({
         onMouseOut={onWordOut}
         onClick={onWordClick}
       >
-        {lines.map((line, i) => (
-          <TranscriptLine
-            key={i}
-            line={line}
-            index={i}
-            isActive={i === activeIdx}
-            dialogKey={i === dialogLineIndex ? dialogKey : null}
-            onSeek={onSeekLine}
-            onExplain={onExplainLine}
-          />
-        ))}
+        {rowGroups.map((group, groupIndex) => {
+          const start = groupIndex * ROWS_PER_GROUP;
+          const contains = (index: number) => index >= start && index < start + group.length;
+          const hasDialog = contains(dialogLineIndex);
+          return (
+            <TranscriptRows
+              key={start}
+              lines={group}
+              start={start}
+              activeIdx={contains(activeIdx) ? activeIdx : -1}
+              dialogKey={hasDialog ? dialogKey : null}
+              dialogLineIndex={hasDialog ? dialogLineIndex : -1}
+              onSeekLine={onSeekLine}
+              onExplainLine={onExplainLine}
+            />
+          );
+        })}
       </ol>
       {!follow && (
         <button
