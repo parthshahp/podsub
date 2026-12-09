@@ -259,6 +259,7 @@ export const ANKI_ACTIONS = [
   "deckNames",
   "modelNames",
   "modelFieldNames",
+  "findCards",
   "addNotes",
   "sync",
 ] as const;

@@ -3,6 +3,7 @@
 // server forwards to its configured ANKI_CONNECT_URL.
 
 const VERSION = 6;
+const collectionChanges = new EventTarget();
 
 /** Note payload for the addNotes action. */
 export type AnkiNote = {
@@ -54,8 +55,27 @@ export const getModelNames = () => invoke<string[]>("modelNames");
 export const getModelFieldNames = (modelName: string) =>
   invoke<string[]>("modelFieldNames", { modelName });
 
+/** Count cards created since Anki's day rollover, across all decks. */
+export async function getCardsAddedToday(): Promise<number> {
+  const cards = await invoke<number[]>("findCards", { query: "added:1" });
+  return cards.length;
+}
+
+export function subscribeToCollectionChanges(listener: () => void): () => void {
+  collectionChanges.addEventListener("change", listener);
+  return () => collectionChanges.removeEventListener("change", listener);
+}
+
 /** Returns one note id per input, or null for notes that failed to add. */
-export const addNotes = (notes: AnkiNote[]) => invoke<Array<number | null>>("addNotes", { notes });
+export async function addNotes(notes: AnkiNote[]): Promise<Array<number | null>> {
+  const results = await invoke<Array<number | null>>("addNotes", { notes });
+  if (results.some((id) => id !== null)) collectionChanges.dispatchEvent(new Event("change"));
+  return results;
+}
 
 /** Sync the local collection with AnkiWeb. Resolves null on success. */
-export const syncAnkiWeb = () => invoke<null>("sync");
+export async function syncAnkiWeb(): Promise<null> {
+  const result = await invoke<null>("sync");
+  collectionChanges.dispatchEvent(new Event("change"));
+  return result;
+}
