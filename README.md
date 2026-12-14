@@ -79,6 +79,32 @@ cp .env.example .env   # then set OPENROUTER_API_KEY
 Without a key the app still runs and plays audio, but transcription
 requests fail upstream.
 
+### Anki vocabulary underlines
+
+To underline potentially unknown Chinese words in red, set these environment
+variables on the PodSub server and restart it:
+
+```sh
+export ANKI_VOCABULARY_DECK="Mandarin"
+export ANKI_VOCABULARY_NOTE_TYPE="Chinese Vocabulary"
+export ANKI_VOCABULARY_FIELD="Target"
+# Optional: also count individual words in this field.
+export ANKI_VOCABULARY_SENTENCE_FIELD="Expression"
+```
+
+Use the exact names from Anki. Choose a field containing one headword per note.
+This source is independent of the deck and field mappings used for card export.
+Keep Anki running with AnkiConnect; set `ANKI_CONNECT_URL` if it runs on another
+machine.
+
+A card in the selected deck or its subdecks contributes words once it has been
+answered at least once. PodSub keeps the target word whole and splits the optional
+sentence field into individual words using the same Jieba segmenter as transcripts.
+Anki formatting is stripped, and simplified and traditional forms are matched
+separately. The player reuses the list between episodes, refreshes periodically and
+after syncing from PodSub, and clears the underlines if the list is unavailable.
+The configured list is available to anyone who can access your PodSub server.
+
 ## Development
 
 ```

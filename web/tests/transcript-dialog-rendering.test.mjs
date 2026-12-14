@@ -59,24 +59,32 @@ test("switching words within the same line only invalidates that row", () => {
   assert.deepEqual(changedRows(rows("2:0"), rows("2:5")), [2]);
 });
 
-test("word buttons preserve dialog accessibility state", () => {
+function wordButtons(expandedKey, knownWords = null) {
   const tokens = [
     { text: "学习", start: 0, wordLike: true },
     { text: "中文", start: 2, wordLike: true },
   ];
-  function buttons(expandedKey) {
-    const h = createHarness(
-      words,
-      { memo: (fn) => fn, isHanText: () => true },
-      (module) => module.WordSpans,
-      { text: "学习中文", tokens, lineIndex: 2, expandedKey },
-    );
-    return elements(h.render(), "button").map((button) => button.props);
-  }
-  const opened = buttons("2:2");
+  const h = createHarness(
+    words,
+    { memo: (fn) => fn, isHanText: () => true, use: () => knownWords, KnownVocabularyContext: {} },
+    (module) => module.WordSpans,
+    { text: "学习中文", tokens, lineIndex: 2, expandedKey },
+  );
+  return elements(h.render(), "button").map((button) => button.props);
+}
+
+test("word buttons preserve dialog accessibility state", () => {
+  const opened = wordButtons("2:2");
   assert.equal(opened[0]["aria-expanded"], false);
   assert.equal(opened[0]["aria-controls"], undefined);
   assert.equal(opened[1]["aria-expanded"], true);
   assert.equal(opened[1]["aria-controls"], "dictionary-dialog");
-  assert.ok(buttons(null).every((button) => button["aria-expanded"] === false));
+  assert.ok(wordButtons(null).every((button) => button["aria-expanded"] === false));
+});
+
+test("marks only unmatched words when vocabulary is available", () => {
+  const isUnderlined = (button) => button.className.includes("decoration-error");
+  assert.deepEqual(wordButtons(null).map(isUnderlined), [false, false]);
+  assert.deepEqual(wordButtons(null, new Set()).map(isUnderlined), [true, true]);
+  assert.deepEqual(wordButtons(null, new Set(["学习"])).map(isUnderlined), [false, true]);
 });

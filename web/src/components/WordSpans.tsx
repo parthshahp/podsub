@@ -1,5 +1,6 @@
-import { memo, useMemo } from "react";
+import { memo, use, useMemo } from "react";
 
+import { KnownVocabularyContext } from "../hooks/useKnownVocabulary";
 import { isHanText } from "../lib/dictionary";
 import { segmentLine, type TextSegment } from "../lib/segmentation";
 
@@ -33,13 +34,13 @@ type WordSpansProps = {
  * word buttons. Hover previews the definition on fine pointers; activating
  * the button opens the dictionary dialog (keyboard, click, and touch).
  *
- * Memoized, and deliberately hook-free with zero per-word callbacks:
+ * Memoized, with zero per-word hooks or callbacks:
  * interaction is handled by three delegated listeners on the parent <ol>
  * (mouseover/mouseout/click), which read the button's data attributes.
  * The previous per-word component ran 2 hooks per word (~9k hook calls for
  * a full transcript) and gave every button fresh closures each render,
  * defeating memoization. Now a line re-renders only when its own
- * text/tokens/expanded state change, and buttons are static host elements.
+ * text/tokens/expanded state or the vocabulary snapshot changes.
  */
 export const WordSpans = memo(function WordSpans({
   text,
@@ -52,6 +53,7 @@ export const WordSpans = memo(function WordSpans({
     return tokens ?? segmentLine(text);
   }, [tokens, text]);
   if (!segments) return text;
+  const knownWords = use(KnownVocabularyContext);
   return (
     <>
       {segments.map((seg, i) =>
@@ -68,7 +70,11 @@ export const WordSpans = memo(function WordSpans({
             aria-controls={
               expandedKey === `${lineIndex}:${seg.start}` ? "dictionary-dialog" : undefined
             }
-            className="-my-1 cursor-pointer touch-manipulation rounded-sm px-px py-1 hover:bg-primary/15 active:bg-primary/25"
+            className={`-my-1 cursor-pointer touch-manipulation rounded-sm px-px py-1 hover:bg-primary/15 active:bg-primary/25${
+              knownWords && !knownWords.has(seg.text.normalize("NFC"))
+                ? " underline decoration-error decoration-2 underline-offset-4"
+                : ""
+            }`}
           >
             {seg.text}
           </button>

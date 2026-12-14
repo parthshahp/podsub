@@ -66,6 +66,11 @@ export function subscribeToCollectionChanges(listener: () => void): () => void {
   return () => collectionChanges.removeEventListener("change", listener);
 }
 
+export function subscribeToAnkiSync(listener: () => void): () => void {
+  collectionChanges.addEventListener("sync", listener);
+  return () => collectionChanges.removeEventListener("sync", listener);
+}
+
 /** Returns one note id per input, or null for notes that failed to add. */
 export async function addNotes(notes: AnkiNote[]): Promise<Array<number | null>> {
   const results = await invoke<Array<number | null>>("addNotes", { notes });
@@ -77,5 +82,6 @@ export async function addNotes(notes: AnkiNote[]): Promise<Array<number | null>>
 export async function syncAnkiWeb(): Promise<null> {
   const result = await invoke<null>("sync");
   collectionChanges.dispatchEvent(new Event("change"));
+  collectionChanges.dispatchEvent(new Event("sync"));
   return result;
 }

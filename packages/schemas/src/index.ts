@@ -271,6 +271,11 @@ export const AnkiProxyInputSchema = z.object({
   params: z.record(z.string(), z.unknown()).default({}),
 });
 
+export const KnownVocabularySchema = z.object({
+  /** Null when vocabulary highlighting is disabled; an empty list is a valid result. */
+  words: z.array(z.string()).nullable(),
+});
+
 export type Word = z.infer<typeof WordSchema>;
 export type LineToken = z.infer<typeof LineTokenSchema>;
 export type Transcript = z.infer<typeof TranscriptSchema>;
