@@ -107,7 +107,7 @@ export function useAnkiExport({
         "error",
         <>
           Anki export isn’t configured.{" "}
-          <Link to="/settings" className="link">
+          <Link to="/settings" search={{ tab: "anki" }} className="link">
             Open settings
           </Link>
           .
