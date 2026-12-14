@@ -81,21 +81,16 @@ requests fail upstream.
 
 ### Anki vocabulary underlines
 
-To underline potentially unknown Chinese words in red, set these environment
-variables on the PodSub server and restart it:
+To underline potentially unknown Chinese words in red, open **Settings → Anki
+vocabulary**. Choose a deck, note type, and field containing one target word per
+note. To count words from example sentences too, choose a sentence field. For
+notes with `Target` and `Expression` fields, select them as the target and
+sentence fields, respectively, then choose **Save vocabulary settings**.
 
-```sh
-export ANKI_VOCABULARY_DECK="Mandarin"
-export ANKI_VOCABULARY_NOTE_TYPE="Chinese Vocabulary"
-export ANKI_VOCABULARY_FIELD="Target"
-# Optional: also count individual words in this field.
-export ANKI_VOCABULARY_SENTENCE_FIELD="Expression"
-```
-
-Use the exact names from Anki. Choose a field containing one headword per note.
-This source is independent of the deck and field mappings used for card export.
-Keep Anki running with AnkiConnect; set `ANKI_CONNECT_URL` if it runs on another
-machine.
+The selection is saved in your browser, separate from Anki export settings.
+Keep Anki running with AnkiConnect and use the shared **Test connection** button in
+Settings if the deck list is unavailable. You can turn off underlines from the same
+vocabulary section.
 
 A card in the selected deck or its subdecks contributes words once it has been
 answered at least once. PodSub keeps the target word whole and splits the optional
@@ -103,7 +98,6 @@ sentence field into individual words using the same Jieba segmenter as transcrip
 Anki formatting is stripped, and simplified and traditional forms are matched
 separately. The player reuses the list between episodes, refreshes periodically and
 after syncing from PodSub, and clears the underlines if the list is unavailable.
-The configured list is available to anyone who can access your PodSub server.
 
 ## Development
 

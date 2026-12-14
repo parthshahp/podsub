@@ -1,9 +1,14 @@
 import { KnownVocabularySchema } from "@podsub/schemas";
 import { subscribeToAnkiSync } from "./anki";
+import {
+  loadAnkiVocabularySource,
+  subscribeToAnkiVocabularySource,
+} from "./ankiVocabularySettings";
 
 export const VOCABULARY_REFRESH_MS = 2 * 60_000;
 
 const listeners = new Set<() => void>();
+let source = loadAnkiVocabularySource();
 let knownWords: ReadonlySet<string> | null = null;
 let expiresAt = 0;
 let pending: AbortController | undefined;
@@ -26,13 +31,18 @@ function updateWords(words: string[] | null) {
 }
 
 export async function refreshVocabulary() {
-  if (pending || Date.now() < expiresAt) return;
+  if (!source || pending || Date.now() < expiresAt) return;
 
   const startedAt = Date.now();
   const request = new AbortController();
   pending = request;
   try {
-    const response = await fetch("/api/vocabulary/known-words", { signal: request.signal });
+    const response = await fetch("/api/vocabulary/known-words", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(source),
+      signal: request.signal,
+    });
     if (!response.ok) throw new Error("Vocabulary is unavailable");
     const { words } = KnownVocabularySchema.parse(await response.json());
     if (request.signal.aborted) return;
@@ -45,10 +55,26 @@ export async function refreshVocabulary() {
   }
 }
 
-const unsubscribe = subscribeToAnkiSync(() => {
+function invalidate() {
   pending?.abort();
   pending = undefined;
   expiresAt = 0;
+}
+
+const unsubscribeSync = subscribeToAnkiSync(() => {
+  invalidate();
   if (listeners.size > 0) void refreshVocabulary();
 });
-import.meta.hot?.dispose(unsubscribe);
+const unsubscribeSettings = subscribeToAnkiVocabularySource(() => {
+  const next = loadAnkiVocabularySource();
+  if (JSON.stringify(source) === JSON.stringify(next)) return;
+
+  source = next;
+  invalidate();
+  updateWords(null);
+  if (listeners.size > 0) void refreshVocabulary();
+});
+import.meta.hot?.dispose(() => {
+  unsubscribeSync();
+  unsubscribeSettings();
+});

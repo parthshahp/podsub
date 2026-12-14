@@ -1,13 +1,7 @@
 import { Parser } from "htmlparser2";
+import type { AnkiVocabularySource } from "@podsub/schemas";
 import { ankiConnectUrl, postAnkiConnect } from "../lib/anki-connect.js";
 import { cutForDisplay } from "../transcription/segment.js";
-
-export type AnkiVocabularySource = {
-  deck: string;
-  noteType: string;
-  field: string;
-  sentenceField?: string;
-};
 
 const CARD_BATCH_SIZE = 250;
 const BLOCK_TAGS = new Set(["br", "div", "p", "li"]);

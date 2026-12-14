@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EXPLANATION_MODEL_OPTIONS, ExplanationModelSchema } from "@podsub/schemas";
 
+import { AnkiVocabularySettings } from "../components/AnkiVocabularySettings";
 import PageShell from "../components/PageShell";
 import { loadExplanationModel, saveExplanationModel } from "../lib/explanationSettings";
 import { getDeckNames, getModelFieldNames, getModelNames, getVersion } from "../lib/anki";
@@ -363,6 +364,10 @@ function SettingsPage() {
           </p>
         )}
       </section>
+
+      <div className="divider" />
+
+      <AnkiVocabularySettings connected={connected} decks={decks} noteTypes={noteTypes} />
     </PageShell>
   );
 }

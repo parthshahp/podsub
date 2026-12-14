@@ -1,42 +1,53 @@
+import type { AnkiVocabularySource } from "@podsub/schemas";
 import { readReviewedWords } from "./anki-source.js";
 
 const CACHE_MS = 60_000;
+const MAX_CACHED_SOURCES = 16;
+const MAX_CONCURRENT_LOADS = 4;
 
-export function createVocabulary(loadWords: () => Promise<string[] | null>) {
-  let cached: { result: Promise<string[] | null>; expiresAt: number } | undefined;
+export function createVocabulary(loadWords: (source: AnkiVocabularySource) => Promise<string[]>) {
+  const cache = new Map<string, { result: Promise<string[]>; expiresAt: number }>();
+  let loading = 0;
 
   return {
-    getWords() {
-      if (cached && Date.now() < cached.expiresAt) return cached.result;
+    async getWords(source: AnkiVocabularySource) {
+      const key = JSON.stringify([
+        source.deck,
+        source.noteType,
+        source.field,
+        source.sentenceField,
+      ]);
+      const cached = cache.get(key);
+      if (cached && Date.now() < cached.expiresAt) {
+        cache.delete(key);
+        cache.set(key, cached);
+        return cached.result;
+      }
 
-      const entry = { result: loadWords(), expiresAt: Infinity };
-      cached = entry;
-      void entry.result.then(
-        () => {
-          entry.expiresAt = Date.now() + CACHE_MS;
-        },
-        () => {
-          if (cached === entry) cached = undefined;
-        },
-      );
-      return entry.result;
+      if (loading >= MAX_CONCURRENT_LOADS) throw new Error("Too many Anki vocabulary requests");
+      loading++;
+      const entry = { result: loadWords(source), expiresAt: Infinity };
+      cache.delete(key);
+      cache.set(key, entry);
+      for (const [oldest, value] of cache) {
+        if (cache.size <= MAX_CACHED_SOURCES) break;
+        if (value.expiresAt !== Infinity) cache.delete(oldest);
+      }
+      try {
+        const words = await entry.result;
+        entry.expiresAt = Date.now() + CACHE_MS;
+        return words;
+      } catch (error) {
+        if (cache.get(key) === entry) cache.delete(key);
+        throw error;
+      } finally {
+        loading--;
+      }
     },
     invalidate() {
-      cached = undefined;
+      cache.clear();
     },
   };
 }
 
-export const vocabulary = createVocabulary(async () => {
-  const deck = process.env.ANKI_VOCABULARY_DECK?.trim() ?? "";
-  const noteType = process.env.ANKI_VOCABULARY_NOTE_TYPE?.trim() ?? "";
-  const field = process.env.ANKI_VOCABULARY_FIELD?.trim() ?? "";
-  const sentenceField = process.env.ANKI_VOCABULARY_SENTENCE_FIELD?.trim() || undefined;
-  if (!deck && !noteType && !field && !sentenceField) return null;
-  if (!deck || !noteType || !field) {
-    throw new Error(
-      "Set the Anki vocabulary deck, note type, and target field to enable underlines",
-    );
-  }
-  return readReviewedWords({ deck, noteType, field, sentenceField });
-});
+export const vocabulary = createVocabulary(readReviewedWords);
