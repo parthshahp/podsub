@@ -1,53 +1,42 @@
-import type { AnkiVocabularySource } from "@podsub/schemas";
-import { readReviewedWords } from "./anki-source.js";
+import type Database from "better-sqlite3";
 
-const CACHE_MS = 60_000;
-const MAX_CACHED_SOURCES = 16;
-const MAX_CONCURRENT_LOADS = 4;
+type VocabularyRow = {
+  word: string;
+  imported: number;
+  known: number;
+};
 
-export function createVocabulary(loadWords: (source: AnkiVocabularySource) => Promise<string[]>) {
-  const cache = new Map<string, { result: Promise<string[]>; expiresAt: number }>();
-  let loading = 0;
+export function createVocabulary(db: Database.Database) {
+  const selectWords = db.prepare<[], VocabularyRow>(
+    "SELECT word, imported, known FROM vocabulary ORDER BY word",
+  );
+  const importWord = db.prepare(`
+    INSERT INTO vocabulary (word, imported, known) VALUES (?, 1, 1)
+    ON CONFLICT (word) DO UPDATE SET imported = 1, known = 1 WHERE imported = 0 OR known = 0
+  `);
+  const updateWord = db.prepare(`
+    INSERT INTO vocabulary (word, known) VALUES (?, ?)
+    ON CONFLICT (word) DO UPDATE SET known = excluded.known
+  `);
 
   return {
-    async getWords(source: AnkiVocabularySource) {
-      const key = JSON.stringify([
-        source.deck,
-        source.noteType,
-        source.field,
-        source.sentenceField,
-      ]);
-      const cached = cache.get(key);
-      if (cached && Date.now() < cached.expiresAt) {
-        cache.delete(key);
-        cache.set(key, cached);
-        return cached.result;
+    getWords() {
+      const words: string[] = [];
+      const unknownWords: string[] = [];
+      let hasImportedWords = false;
+      for (const { word, imported, known } of selectWords.iterate()) {
+        if (imported) hasImportedWords = true;
+        (known ? words : unknownWords).push(word);
       }
-
-      if (loading >= MAX_CONCURRENT_LOADS) throw new Error("Too many Anki vocabulary requests");
-      loading++;
-      const entry = { result: loadWords(source), expiresAt: Infinity };
-      cache.delete(key);
-      cache.set(key, entry);
-      for (const [oldest, value] of cache) {
-        if (cache.size <= MAX_CACHED_SOURCES) break;
-        if (value.expiresAt !== Infinity) cache.delete(oldest);
-      }
-      try {
-        const words = await entry.result;
-        entry.expiresAt = Date.now() + CACHE_MS;
-        return words;
-      } catch (error) {
-        if (cache.get(key) === entry) cache.delete(key);
-        throw error;
-      } finally {
-        loading--;
-      }
+      return { words, unknownWords, hasImportedWords };
     },
-    invalidate() {
-      cache.clear();
+    importWords: db.transaction((words: string[]) => {
+      let count = 0;
+      for (const word of words) count += importWord.run(word.normalize("NFC")).changes;
+      return count;
+    }),
+    updateWord(word: string, known: boolean) {
+      updateWord.run(word.normalize("NFC"), Number(known));
     },
   };
 }
-
-export const vocabulary = createVocabulary(readReviewedWords);

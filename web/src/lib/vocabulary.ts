@@ -1,80 +1,99 @@
-import { KnownVocabularySchema } from "@podsub/schemas";
-import { subscribeToAnkiSync } from "./anki";
 import {
-  loadAnkiVocabularySource,
-  subscribeToAnkiVocabularySource,
-} from "./ankiVocabularySettings";
+  KnownVocabularySchema,
+  VocabularyImportResultSchema,
+  type AnkiVocabularySource,
+} from "@podsub/schemas";
 
 export const VOCABULARY_REFRESH_MS = 2 * 60_000;
 
+export type VocabularySnapshot = {
+  words: ReadonlySet<string>;
+  unknownWords: ReadonlySet<string>;
+  hasImportedWords: boolean;
+};
+
 const listeners = new Set<() => void>();
-let source = loadAnkiVocabularySource();
-let knownWords: ReadonlySet<string> | null = null;
-let expiresAt = 0;
+let vocabulary: VocabularySnapshot | null = null;
 let pending: AbortController | undefined;
+let lastRefresh = -Infinity;
+let wordWrites: Promise<void> = Promise.resolve();
 
 export function subscribeToVocabulary(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function getKnownWords() {
-  return knownWords;
-}
-
-function updateWords(words: string[] | null) {
-  const previous = knownWords;
-  if (words === null && previous === null) return;
-  if (words && previous?.size === words.length && words.every((word) => previous.has(word))) return;
-  knownWords = words === null ? null : new Set(words);
-  for (const listener of listeners) listener();
+export function getVocabulary() {
+  return vocabulary;
 }
 
 export async function refreshVocabulary() {
-  if (!source || pending || Date.now() < expiresAt) return;
+  if (pending || Date.now() - lastRefresh < VOCABULARY_REFRESH_MS) return;
 
   const startedAt = Date.now();
   const request = new AbortController();
   pending = request;
   try {
-    const response = await fetch("/api/vocabulary/known-words", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(source),
-      signal: request.signal,
-    });
-    if (!response.ok) throw new Error("Vocabulary is unavailable");
-    const { words } = KnownVocabularySchema.parse(await response.json());
+    const response = await fetch("/api/vocabulary/known-words", { signal: request.signal });
+    if (!response.ok) return;
+    const { words, unknownWords, hasImportedWords } = KnownVocabularySchema.parse(
+      await response.json(),
+    );
     if (request.signal.aborted) return;
-    expiresAt = startedAt + VOCABULARY_REFRESH_MS;
-    updateWords(words);
+    lastRefresh = startedAt;
+    const previous = vocabulary;
+    if (
+      previous?.hasImportedWords === hasImportedWords &&
+      previous.words.size === words.length &&
+      words.every((word) => previous.words.has(word)) &&
+      previous.unknownWords.size === unknownWords.length &&
+      unknownWords.every((word) => previous.unknownWords.has(word))
+    )
+      return;
+    vocabulary = { words: new Set(words), unknownWords: new Set(unknownWords), hasImportedWords };
+    for (const listener of listeners) listener();
   } catch {
-    if (!request.signal.aborted) updateWords(null);
+    // Keep the last successful snapshot until the server is reachable again.
   } finally {
     if (pending === request) pending = undefined;
   }
 }
 
-function invalidate() {
+function reloadVocabulary() {
   pending?.abort();
   pending = undefined;
-  expiresAt = 0;
+  lastRefresh = -Infinity;
+  if (listeners.size > 0) void refreshVocabulary();
 }
 
-const unsubscribeSync = subscribeToAnkiSync(() => {
-  invalidate();
-  if (listeners.size > 0) void refreshVocabulary();
-});
-const unsubscribeSettings = subscribeToAnkiVocabularySource(() => {
-  const next = loadAnkiVocabularySource();
-  if (JSON.stringify(source) === JSON.stringify(next)) return;
+export async function importVocabulary(source: AnkiVocabularySource) {
+  const response = await fetch("/api/vocabulary/import", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(source),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      typeof body?.error === "string" ? body.error : "Couldn’t import Anki vocabulary.",
+    );
+  }
+  const { count } = VocabularyImportResultSchema.parse(await response.json());
+  reloadVocabulary();
+  return count;
+}
 
-  source = next;
-  invalidate();
-  updateWords(null);
-  if (listeners.size > 0) void refreshVocabulary();
-});
-import.meta.hot?.dispose(() => {
-  unsubscribeSync();
-  unsubscribeSettings();
-});
+export function markVocabularyWord(word: string, known: boolean) {
+  // Preserve shortcut order even when multiple saves are made in quick succession.
+  const write = wordWrites.then(async () => {
+    const response = await fetch("/api/vocabulary/word", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ word, known }),
+    });
+    if (!response.ok) throw new Error("Couldn’t save vocabulary word.");
+    reloadVocabulary();
+  });
+  wordWrites = write.catch(() => {});
+  return write;
+}

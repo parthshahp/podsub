@@ -59,14 +59,14 @@ test("switching words within the same line only invalidates that row", () => {
   assert.deepEqual(changedRows(rows("2:0"), rows("2:5")), [2]);
 });
 
-function wordButtons(expandedKey, knownWords = null) {
+function wordButtons(expandedKey, vocabulary = null) {
   const tokens = [
     { text: "学习", start: 0, wordLike: true },
     { text: "中文", start: 2, wordLike: true },
   ];
   const h = createHarness(
     words,
-    { memo: (fn) => fn, isHanText: () => true, use: () => knownWords, KnownVocabularyContext: {} },
+    { memo: (fn) => fn, isHanText: () => true, use: () => vocabulary, KnownVocabularyContext: {} },
     (module) => module.WordSpans,
     { text: "学习中文", tokens, lineIndex: 2, expandedKey },
   );
@@ -82,9 +82,21 @@ test("word buttons preserve dialog accessibility state", () => {
   assert.ok(wordButtons(null).every((button) => button["aria-expanded"] === false));
 });
 
-test("marks only unmatched words when vocabulary is available", () => {
+test("underlines explicit unknown words and unmatched words after an import", () => {
   const isUnderlined = (button) => button.className.includes("decoration-error");
+  const vocabulary = (words, unknownWords, hasImportedWords) => ({
+    words: new Set(words),
+    unknownWords: new Set(unknownWords),
+    hasImportedWords,
+  });
   assert.deepEqual(wordButtons(null).map(isUnderlined), [false, false]);
-  assert.deepEqual(wordButtons(null, new Set()).map(isUnderlined), [true, true]);
-  assert.deepEqual(wordButtons(null, new Set(["学习"])).map(isUnderlined), [false, true]);
+  assert.deepEqual(wordButtons(null, vocabulary([], [], false)).map(isUnderlined), [false, false]);
+  assert.deepEqual(wordButtons(null, vocabulary([], ["学习"], false)).map(isUnderlined), [
+    true,
+    false,
+  ]);
+  assert.deepEqual(wordButtons(null, vocabulary(["学习"], [], true)).map(isUnderlined), [
+    false,
+    true,
+  ]);
 });

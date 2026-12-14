@@ -85,19 +85,27 @@ To underline potentially unknown Chinese words in red, open **Settings → Anki
 vocabulary**. Choose a deck, note type, and field containing one target word per
 note. To count words from example sentences too, choose a sentence field. For
 notes with `Target` and `Expression` fields, select them as the target and
-sentence fields, respectively, then choose **Save vocabulary settings**.
+sentence fields, respectively, then choose **Import reviewed words**.
 
-The selection is saved in your browser, separate from Anki export settings.
-Keep Anki running with AnkiConnect and use the shared **Test connection** button in
-Settings if the deck list is unavailable. You can turn off underlines from the same
-vocabulary section.
+Run Anki with AnkiConnect for the import and use the shared **Test connection**
+button to load decks and fields. Imported words are saved in PodSub’s server
+database and are available with Anki closed. Import again to add newly reviewed
+words. Each import marks the words it finds as known and leaves other words
+alone. If you previously saved vocabulary settings, use your existing selection
+to run the first import.
 
 A card in the selected deck or its subdecks contributes words once it has been
 answered at least once. PodSub keeps the target word whole and splits the optional
 sentence field into individual words using the same Jieba segmenter as transcripts.
 Anki formatting is stripped, and simplified and traditional forms are matched
-separately. The player reuses the list between episodes, refreshes periodically and
-after syncing from PodSub, and clears the underlines if the list is unavailable.
+separately.
+
+Hover or focus a transcript word and press **K** to mark it known or **U** to
+mark it unknown. You can also open the word’s dictionary dialog and use **Mark
+known** or **Mark unknown**. Manual choices are saved on the server. A later
+import can mark an unknown word known if it finds that word in Anki. Before you
+import any words, only words you manually mark unknown are underlined. The
+Settings toggle hides underlines in your browser without deleting vocabulary.
 
 ## Development
 

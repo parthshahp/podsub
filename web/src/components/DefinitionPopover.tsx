@@ -19,7 +19,8 @@ export type HoveredWord = {
 const WIDTH = 320;
 const GAP = 8;
 /** Estimated max popover height, used to decide whether to flip above. */
-const MAX_HEIGHT = 260;
+const PREVIEW_HEIGHT = 260;
+const DIALOG_HEIGHT = 365;
 const VIEWPORT_MARGIN = 12;
 
 type Props = {
@@ -37,6 +38,9 @@ type Props = {
   /** Present when Anki is configured — sends the hovered word's card. */
   onAnki?: (sel: { word: string; pinyin: string; definition: string; lineIndex: number }) => void;
   ankiSending?: boolean;
+  onMarkWord: (word: string, known: boolean) => void;
+  wordKnown?: boolean;
+  vocabularyStatus: { kind: "error" | "success"; message: string } | null;
 };
 
 /**
@@ -56,6 +60,9 @@ export const DefinitionPopover = memo(function DefinitionPopover({
   onLeave,
   onAnki,
   ankiSending,
+  onMarkWord,
+  wordKnown,
+  vocabularyStatus,
 }: Props) {
   const { word, lineText, start, rect } = hover;
   const [result, setResult] = useState<{
@@ -166,9 +173,9 @@ export const DefinitionPopover = memo(function DefinitionPopover({
       className={
         sheet
           ? "dictionary-sheet border border-base-300 bg-base-100 text-base text-base-content shadow-xl"
-          : "fixed z-30 max-w-[calc(100vw-2rem)] rounded-lg border border-base-300 bg-base-100 p-3 text-sm shadow-lg"
+          : "fixed z-30 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-base-300 bg-base-100 p-3 text-sm shadow-lg"
       }
-      style={rect ? anchoredStyle(rect) : undefined}
+      style={rect ? anchoredStyle(rect, dialog ? DIALOG_HEIGHT : PREVIEW_HEIGHT) : undefined}
       onCancel={
         sheet
           ? (event) => {
@@ -234,6 +241,37 @@ export const DefinitionPopover = memo(function DefinitionPopover({
             <span className="text-xs text-base-content/40">{found.entries.length} entries</span>
           ))}
       </div>
+      {dialog && (
+        <div className="mt-3 border-t border-base-300 pt-3">
+          {found && found.word !== word && (
+            <p className="mb-2 text-xs text-base-content/70">Transcript word: {word}</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-sm min-h-11 md:min-h-0"
+              aria-pressed={wordKnown === true}
+              onClick={() => onMarkWord(word, true)}
+            >
+              Mark known
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm min-h-11 md:min-h-0"
+              aria-pressed={wordKnown === false}
+              onClick={() => onMarkWord(word, false)}
+            >
+              Mark unknown
+            </button>
+          </div>
+          <p
+            role="status"
+            className={`mt-1 min-h-4 text-xs ${vocabularyStatus?.kind === "error" ? "text-error" : "text-success"}`}
+          >
+            {vocabularyStatus?.message}
+          </p>
+        </div>
+      )}
       <div className={sheet ? "mt-4 min-h-14" : "mt-1.5"}>
         {match === "error" ? (
           <p className="text-error">Dictionary failed to load.</p>
@@ -303,7 +341,7 @@ export const DefinitionPopover = memo(function DefinitionPopover({
   );
 });
 
-function anchoredStyle(rect: DOMRect) {
+function anchoredStyle(rect: DOMRect, estimatedHeight: number) {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const width = Math.min(WIDTH, viewportWidth - VIEWPORT_MARGIN * 2);
@@ -311,11 +349,13 @@ function anchoredStyle(rect: DOMRect) {
     Math.max(rect.left - (width - rect.width) / 2, VIEWPORT_MARGIN),
     Math.max(VIEWPORT_MARGIN, viewportWidth - width - VIEWPORT_MARGIN),
   );
+  const above = rect.top - GAP - VIEWPORT_MARGIN;
+  const below = viewportHeight - rect.bottom - GAP - VIEWPORT_MARGIN;
+  const flip = below < estimatedHeight && above > below;
   return {
     left,
     width,
-    ...(rect.bottom + GAP + MAX_HEIGHT > viewportHeight
-      ? { bottom: viewportHeight - rect.top + GAP }
-      : { top: rect.bottom + GAP }),
+    maxHeight: Math.max(0, flip ? above : below),
+    ...(flip ? { bottom: viewportHeight - rect.top + GAP } : { top: rect.bottom + GAP }),
   };
 }

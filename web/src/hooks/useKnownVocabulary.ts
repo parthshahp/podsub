@@ -1,12 +1,13 @@
 import { createContext, useEffect, useSyncExternalStore } from "react";
 import {
-  getKnownWords,
+  getVocabulary,
   refreshVocabulary,
   subscribeToVocabulary,
   VOCABULARY_REFRESH_MS,
+  type VocabularySnapshot,
 } from "../lib/vocabulary";
 
-export const KnownVocabularyContext = createContext<ReadonlySet<string> | null>(null);
+export const KnownVocabularyContext = createContext<VocabularySnapshot | null>(null);
 
 const subscribeToNothing = () => () => {};
 const getDisabledVocabulary = () => null;
@@ -14,7 +15,7 @@ const getDisabledVocabulary = () => null;
 export function useKnownVocabulary(enabled: boolean) {
   const words = useSyncExternalStore(
     enabled ? subscribeToVocabulary : subscribeToNothing,
-    enabled ? getKnownWords : getDisabledVocabulary,
+    enabled ? getVocabulary : getDisabledVocabulary,
   );
 
   useEffect(() => {

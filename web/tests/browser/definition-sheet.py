@@ -6,11 +6,12 @@ Use BROWSER=webkit for WebKit or CHROMIUM_PATH to select an installed Chrome.
 
 import asyncio
 import os
+import re
 from urllib.parse import urlparse
 
 from playwright.async_api import async_playwright, expect
 
-BASE = "http://127.0.0.1:4173"
+BASE = os.environ.get("BASE_URL", "http://127.0.0.1:4173")
 PODCAST = dict(id="p1", title="中文故事", feedUrl="https://example.test/feed", imageUrl=None)
 EPISODE = dict(id="e1", title="学习的故事", audioUrl="https://example.test/audio",
                durationSec=900, positionSec=0, hasTranscript=True)
@@ -52,6 +53,7 @@ async def open_player(browser, mobile, reduced=False, start=None):
         )
     release = asyncio.Event()
     requests = []
+    vocabulary = {"中文": True}
 
     async def fixture(route, request):
         path = urlparse(request.url).path
@@ -70,6 +72,16 @@ async def open_player(browser, mobile, reduced=False, start=None):
             return await route.abort()
         if path.endswith("/playback"):
             return await route.fulfill(json={"ok": True})
+        if path == "/api/vocabulary/known-words":
+            return await route.fulfill(json=dict(
+                words=[word for word, known in vocabulary.items() if known],
+                unknownWords=[word for word, known in vocabulary.items() if not known],
+                hasImportedWords=True,
+            ))
+        if path == "/api/vocabulary/word" and request.method == "PUT":
+            data = request.post_data_json
+            vocabulary[data["word"]] = data["known"]
+            return await route.fulfill(status=204)
         if path.startswith("/api/"):
             return await route.fulfill(status=404)
         return await route.continue_()
@@ -108,7 +120,7 @@ async def check_mobile(browser, reduced=False):
         sheet = page.locator("dialog.dictionary-sheet")
         close = sheet.locator('[aria-label="Close definition"]')
         await expect(sheet).to_have_attribute("aria-label", "Definition of 学习")
-        await expect(sheet.locator('[role="status"]')).to_have_text("Loading definition…")
+        await expect(sheet.get_by_text("Loading definition…")).to_be_visible()
         await expect(close).to_be_focused()
         await expect(word).to_have_attribute("aria-expanded", "true")
         assert await page.evaluate("window.wordRectReads") == 0
@@ -124,6 +136,10 @@ async def check_mobile(browser, reduced=False):
         release.set()
         await page.wait_for_function("document.querySelector('#dictionary-dialog li')?.textContent === 'to study'")
         assert "xué xí" in await sheet.text_content()
+        known = sheet.get_by_role("button", name="Mark known")
+        await known.tap()
+        await expect(known).to_have_attribute("aria-pressed", "true")
+        await expect(word).not_to_have_class(re.compile("decoration-error"))
         await page.touchscreen.tap(20, 100)
         await expect(sheet).to_have_count(0)
         assert await page.evaluate("window.sheetTransitions.includes('opacity')")
@@ -190,6 +206,12 @@ async def check_desktop(browser):
     try:
         word = page.locator('[data-word="中文"]').first
         await word.hover()
+        await page.keyboard.press("u")
+        await expect(page.get_by_text("Marked “中文” unknown.", exact=True)).to_be_visible()
+        await expect(word).to_have_class(re.compile("decoration-error"))
+        await page.keyboard.press("k")
+        await expect(page.get_by_text("Marked “中文” known.", exact=True)).to_be_visible()
+        await expect(word).not_to_have_class(re.compile("decoration-error"))
         popover = page.locator('#dictionary-dialog[role="dialog"]')
         close = popover.locator('[aria-label="Close definition"]')
         await page.wait_for_function("document.querySelector('#dictionary-dialog li')?.textContent === 'Chinese language'")

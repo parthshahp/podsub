@@ -4,7 +4,6 @@ import { zValidator } from "@hono/zod-validator";
 import { AnkiProxyInputSchema } from "@podsub/schemas";
 import { ANKI_MAX_BODY_BYTES } from "../config.js";
 import { ankiConnectUrl, postAnkiConnect } from "../lib/anki-connect.js";
-import { vocabulary } from "../vocabulary/index.js";
 
 const proxyValidator = zValidator("json", AnkiProxyInputSchema, (result, c) => {
   if (!result.success) {
@@ -53,16 +52,6 @@ export const ankiRoutes = new Hono().post("/", proxyValidator, async (c) => {
     body = await res.json();
   } catch {
     return c.json({ error: `AnkiConnect returned HTTP ${res.status}` }, 502);
-  }
-  if (
-    action === "sync" &&
-    res.ok &&
-    typeof body === "object" &&
-    body !== null &&
-    "error" in body &&
-    body.error === null
-  ) {
-    vocabulary.invalidate();
   }
   return c.json(body);
 });
