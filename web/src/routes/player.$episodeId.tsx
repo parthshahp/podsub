@@ -100,7 +100,8 @@ function EpisodePlayer({ initial }: { initial: EpisodeDetail }) {
   const words = useMemo(() => transcript?.words ?? [], [transcript]);
   const max = duration || episode.durationSec || 0;
 
-  const anki = useAnkiExport({ podcast, episode, slug, lines, words });
+  const anki = useAnkiExport({ podcast, episode, playing, slug, lines, words });
+  const { syncAnki } = anki;
 
   // Registered by TranscriptSection; bar seeks resume auto-follow through it.
   const resumeFollowRef = useRef<(() => void) | null>(null);
@@ -119,8 +120,8 @@ function EpisodePlayer({ initial }: { initial: EpisodeDetail }) {
   );
 
   const handleSync = useCallback(() => {
-    void anki.syncAnki();
-  }, [anki.syncAnki]);
+    void syncAnki();
+  }, [syncAnki]);
 
   // Load once per episode/timestamp navigation, not on loader revalidation.
   // Browsers may reject autoplay; the ordinary Play button remains available.
