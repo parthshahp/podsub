@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -12,6 +13,7 @@ import type { ExplanationModel } from "@podsub/schemas";
 import { usePlaybackShortcuts } from "../../hooks/usePlaybackShortcuts";
 import { useTranscriptFollow } from "../../hooks/useTranscriptFollow";
 import { useWordHover } from "../../hooks/useWordHover";
+import { KnownVocabularyContext, useKnownVocabulary } from "../../hooks/useKnownVocabulary";
 import type { ExportStatus, WordSelection } from "../../hooks/useAnkiExport";
 import { isHanText } from "../../lib/dictionary";
 import { warmDictionaryWorker } from "../../lib/dictionaryClient";
@@ -74,10 +76,13 @@ export const TranscriptSection = memo(function TranscriptSection({
     findActiveLineIndex(lines, getTime()),
   );
 
+  const hasHanText = useMemo(() => lines.some((line) => isHanText(line.text)), [lines]);
+  const knownWords = useKnownVocabulary(hasHanText);
+
   // Start the worker during idle time so a tap can immediately request its bucket.
   useEffect(() => {
-    if (lines.some((line) => isHanText(line.text))) return warmDictionaryWorker();
-  }, [lines]);
+    if (hasHanText) return warmDictionaryWorker();
+  }, [hasHanText]);
 
   const {
     hoveredWord,
@@ -245,25 +250,27 @@ export const TranscriptSection = memo(function TranscriptSection({
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-      <TranscriptPane
-        lines={lines}
-        activeIdx={activeIdx}
-        follow={follow}
-        dialogKey={dialogKey}
-        containerRef={containerRef}
-        virtualRows={virtualRows}
-        virtualHeight={virtualHeight}
-        measureRow={measureRow}
-        trackFocus={trackFocus}
-        onSeekLine={handleSeekLine}
-        onExplainLine={handleExplainLine}
-        onWordOver={handleWordOver}
-        onWordOut={handleWordOut}
-        onWordClick={handleWordClick}
-        onUserScroll={handleUserScroll}
-        onScroll={handlePaneScroll}
-        onResumeFollow={handleResumeFollow}
-      />
+      <KnownVocabularyContext value={knownWords}>
+        <TranscriptPane
+          lines={lines}
+          activeIdx={activeIdx}
+          follow={follow}
+          dialogKey={dialogKey}
+          containerRef={containerRef}
+          virtualRows={virtualRows}
+          virtualHeight={virtualHeight}
+          measureRow={measureRow}
+          trackFocus={trackFocus}
+          onSeekLine={handleSeekLine}
+          onExplainLine={handleExplainLine}
+          onWordOver={handleWordOver}
+          onWordOut={handleWordOut}
+          onWordClick={handleWordClick}
+          onUserScroll={handleUserScroll}
+          onScroll={handlePaneScroll}
+          onResumeFollow={handleResumeFollow}
+        />
+      </KnownVocabularyContext>
       {explanation && (
         <LineExplanationDialog
           episodeId={episode.id}

@@ -12,13 +12,16 @@ import { createExplanationRoutes } from "./routes/explanations.js";
 import { getTranscript } from "./db/queries.js";
 import { transcriptSearch } from "./db/index.js";
 import { createSearchRoutes } from "./routes/search.js";
+import { createVocabularyRoutes } from "./routes/vocabulary.js";
+import { vocabulary } from "./vocabulary/index.js";
 
 const app = new Hono()
   .route("/api/podcasts", podcastRoutes)
   .route("/api/episodes", episodeRoutes)
   .route("/api/episodes", createExplanationRoutes(getTranscript))
   .route("/api/search", createSearchRoutes(transcriptSearch.search))
-  .route("/api/anki", ankiRoutes);
+  .route("/api/anki", ankiRoutes)
+  .route("/api/vocabulary", createVocabularyRoutes(vocabulary.getWords));
 
 // Serve the built SPA (web/dist) when present. In dev the Vite server owns
 // the UI on :5173, so this is skipped until `pnpm build` has run.

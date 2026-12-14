@@ -271,6 +271,19 @@ export const AnkiProxyInputSchema = z.object({
   params: z.record(z.string(), z.unknown()).default({}),
 });
 
+const AnkiNameSchema = z.string().min(1).max(500);
+export const AnkiVocabularySourceSchema = z.object({
+  deck: AnkiNameSchema,
+  noteType: AnkiNameSchema,
+  field: AnkiNameSchema,
+  sentenceField: AnkiNameSchema.optional(),
+});
+export type AnkiVocabularySource = z.infer<typeof AnkiVocabularySourceSchema>;
+
+export const KnownVocabularySchema = z.object({
+  words: z.array(z.string()),
+});
+
 export type Word = z.infer<typeof WordSchema>;
 export type LineToken = z.infer<typeof LineTokenSchema>;
 export type Transcript = z.infer<typeof TranscriptSchema>;

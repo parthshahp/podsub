@@ -2,12 +2,9 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 
 import { AnkiProxyInputSchema } from "@podsub/schemas";
-import {
-  ANKI_CONNECT_URL,
-  ANKI_MAX_BODY_BYTES,
-  ANKI_SYNC_TIMEOUT_MS,
-  ANKI_TIMEOUT_MS,
-} from "../config.js";
+import { ANKI_MAX_BODY_BYTES } from "../config.js";
+import { ankiConnectUrl, postAnkiConnect } from "../lib/anki-connect.js";
+import { vocabulary } from "../vocabulary/index.js";
 
 const proxyValidator = zValidator("json", AnkiProxyInputSchema, (result, c) => {
   if (!result.success) {
@@ -22,13 +19,9 @@ const proxyValidator = zValidator("json", AnkiProxyInputSchema, (result, c) => {
 export const ankiRoutes = new Hono().post("/", proxyValidator, async (c) => {
   const { action, version, params } = c.req.valid("json");
 
-  let upstream: string;
+  let upstream: URL;
   try {
-    const parsed = new URL(ANKI_CONNECT_URL); // throws on unparseable input
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error(`Blocked non-http(s) AnkiConnect URL: ${parsed.protocol}`);
-    }
-    upstream = ANKI_CONNECT_URL;
+    upstream = ankiConnectUrl();
   } catch (err) {
     console.error("Anki proxy misconfigured:", err);
     return c.json({ error: "Anki proxy is misconfigured" }, 500);
@@ -42,12 +35,7 @@ export const ankiRoutes = new Hono().post("/", proxyValidator, async (c) => {
 
   let res: Response;
   try {
-    res = await fetch(upstream, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action, version, params }),
-      signal: AbortSignal.timeout(action === "sync" ? ANKI_SYNC_TIMEOUT_MS : ANKI_TIMEOUT_MS),
-    });
+    res = await postAnkiConnect(upstream, action, params, version);
   } catch {
     return c.json(
       {
@@ -65,6 +53,16 @@ export const ankiRoutes = new Hono().post("/", proxyValidator, async (c) => {
     body = await res.json();
   } catch {
     return c.json({ error: `AnkiConnect returned HTTP ${res.status}` }, 502);
+  }
+  if (
+    action === "sync" &&
+    res.ok &&
+    typeof body === "object" &&
+    body !== null &&
+    "error" in body &&
+    body.error === null
+  ) {
+    vocabulary.invalidate();
   }
   return c.json(body);
 });
