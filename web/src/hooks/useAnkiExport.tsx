@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 import { addNotes, getVersion, syncAnkiWeb } from "../lib/anki";
 import { buildCardData, buildNote, isConfigured } from "../lib/ankiExport";
 import { loadAnkiSettings } from "../lib/ankiSettings";
-import { loadAnkiVocabularySource } from "../lib/ankiVocabularySettings";
 import { blobToBase64, loadAudioClip } from "../lib/audioClip";
 import { lineEndSec, loadPodcastImage, type TranscriptLineData } from "../lib/transcriptView";
 import type { Episode, Podcast, Word } from "../types";
@@ -77,7 +76,7 @@ export function useAnkiExport({
   }, []);
 
   useEffect(() => {
-    if (!playing || (!isConfigured(loadAnkiSettings()) && !loadAnkiVocabularySource())) return;
+    if (!playing || !isConfigured(loadAnkiSettings())) return;
 
     let deadline = performance.now() + autoSyncRemaining.current;
     let timer = setTimeout(function autoSync() {

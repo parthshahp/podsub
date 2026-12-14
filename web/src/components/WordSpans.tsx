@@ -53,11 +53,17 @@ export const WordSpans = memo(function WordSpans({
     return tokens ?? segmentLine(text);
   }, [tokens, text]);
   if (!segments) return text;
-  const knownWords = use(KnownVocabularyContext);
+  const vocabulary = use(KnownVocabularyContext);
   return (
     <>
-      {segments.map((seg, i) =>
-        seg.wordLike && isHanText(seg.text) ? (
+      {segments.map((seg, i) => {
+        if (!seg.wordLike || !isHanText(seg.text)) return seg.text;
+        const word = seg.text.normalize("NFC");
+        const unknown =
+          vocabulary &&
+          (vocabulary.unknownWords.has(word) ||
+            (vocabulary.hasImportedWords && !vocabulary.words.has(word)));
+        return (
           <button
             key={i}
             type="button"
@@ -65,23 +71,20 @@ export const WordSpans = memo(function WordSpans({
             data-word={seg.text}
             data-start={seg.start}
             data-line-index={lineIndex}
+            aria-keyshortcuts="K U"
             aria-haspopup="dialog"
             aria-expanded={expandedKey === `${lineIndex}:${seg.start}`}
             aria-controls={
               expandedKey === `${lineIndex}:${seg.start}` ? "dictionary-dialog" : undefined
             }
             className={`-my-1 cursor-pointer touch-manipulation rounded-sm px-px py-1 hover:bg-primary/15 active:bg-primary/25${
-              knownWords && !knownWords.has(seg.text.normalize("NFC"))
-                ? " underline decoration-error decoration-2 underline-offset-4"
-                : ""
+              unknown ? " underline decoration-error decoration-2 underline-offset-4" : ""
             }`}
           >
             {seg.text}
           </button>
-        ) : (
-          seg.text
-        ),
-      )}
+        );
+      })}
     </>
   );
 });

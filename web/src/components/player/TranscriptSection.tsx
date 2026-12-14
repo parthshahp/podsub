@@ -25,6 +25,13 @@ import { TranscriptPane } from "./TranscriptPane";
 import { PlaybackStatus } from "./PlaybackStatus";
 import { LineExplanationDialog } from "./LineExplanationDialog";
 import { loadExplanationModel } from "../../lib/explanationSettings";
+import {
+  getVocabularyUnderlines,
+  subscribeToVocabularyUnderlines,
+} from "../../lib/ankiVocabularySettings";
+import { markVocabularyWord } from "../../lib/vocabulary";
+import { hasFinePointer } from "../../lib/mediaQueries";
+import { wasPointerInput } from "../../lib/motionInput";
 
 type TranscriptSectionProps = {
   episode: Episode;
@@ -77,7 +84,8 @@ export const TranscriptSection = memo(function TranscriptSection({
   );
 
   const hasHanText = useMemo(() => lines.some((line) => isHanText(line.text)), [lines]);
-  const knownWords = useKnownVocabulary(hasHanText);
+  const vocabulary = useKnownVocabulary(hasHanText);
+  const underlines = useSyncExternalStore(subscribeToVocabularyUnderlines, getVocabularyUnderlines);
 
   // Start the worker during idle time so a tap can immediately request its bucket.
   useEffect(() => {
@@ -130,6 +138,60 @@ export const TranscriptSection = memo(function TranscriptSection({
   }, [setFollow, resumeFollowRef]);
 
   usePlaybackShortcuts({ episode, lines, activeIdx, togglePlay, seek, setFollow });
+
+  const [vocabularyStatus, setVocabularyStatus] = useState<
+    (ExportStatus & { word: string; message: string }) | null
+  >(null);
+  const vocabularyTimer = useRef<number | undefined>(undefined);
+  const saveWord = useCallback(async (word: string, known: boolean, pointerTriggered: boolean) => {
+    let kind: ExportStatus["kind"] = "success";
+    let message = `Marked “${word}” ${known ? "known" : "unknown"}.`;
+    try {
+      await markVocabularyWord(word, known);
+    } catch {
+      kind = "error";
+      message = `Couldn’t save vocabulary status for “${word}”.`;
+    }
+    window.clearTimeout(vocabularyTimer.current);
+    setVocabularyStatus({ word, kind, message, pointerTriggered });
+    vocabularyTimer.current = window.setTimeout(() => setVocabularyStatus(null), 4000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(vocabularyTimer.current), []);
+
+  const dialogText = dialogWord?.word;
+  useEffect(() => {
+    if (!hasHanText || explanation) return;
+    function handleVocabularyShortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key !== "k" && key !== "u") return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("input, textarea, select, [contenteditable], [role='textbox']")) return;
+
+      const pane = containerRef.current;
+      const hovered = hasFinePointer()
+        ? pane?.querySelector<HTMLElement>("[data-word-btn]:hover")
+        : null;
+      const focused = target?.closest<HTMLElement>("[data-word-btn]");
+      const word =
+        dialogText ??
+        hovered?.dataset.word ??
+        (focused && pane?.contains(focused) ? focused.dataset.word : undefined);
+      if (!word) return;
+      event.preventDefault();
+      void saveWord(word, key === "k", false);
+    }
+    window.addEventListener("keydown", handleVocabularyShortcut);
+    return () => window.removeEventListener("keydown", handleVocabularyShortcut);
+  }, [containerRef, dialogText, explanation, hasHanText, saveWord]);
 
   // Ref mirror of lines for the delegated word handlers below — reading
   // the ref keeps those three callbacks stable forever instead of
@@ -248,9 +310,19 @@ export const TranscriptSection = memo(function TranscriptSection({
     [exportWord, dialogWord, closeDialog, hideHoveredWord],
   );
 
+  const handleMarkWord = useCallback(
+    (word: string, known: boolean) => void saveWord(word, known, wasPointerInput()),
+    [saveWord],
+  );
+  const dialogStatus =
+    dialogWord && vocabularyStatus?.word === dialogWord.word ? vocabularyStatus : null;
+  const dialogVocabularyKey = dialogText?.normalize("NFC");
+  const dialogKnown = dialogVocabularyKey && vocabulary?.words.has(dialogVocabularyKey);
+  const dialogUnknown = dialogVocabularyKey && vocabulary?.unknownWords.has(dialogVocabularyKey);
+
   return (
     <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-      <KnownVocabularyContext value={knownWords}>
+      <KnownVocabularyContext value={underlines ? vocabulary : null}>
         <TranscriptPane
           lines={lines}
           activeIdx={activeIdx}
@@ -292,9 +364,12 @@ export const TranscriptSection = memo(function TranscriptSection({
           onLeave={handleWordLeave}
           onAnki={ankiConnected ? handleExportWord : undefined}
           ankiSending={sendingWord === activeWord.word}
+          onMarkWord={handleMarkWord}
+          wordKnown={dialogKnown ? true : dialogUnknown ? false : undefined}
+          vocabularyStatus={dialogStatus}
         />
       )}
-      <PlaybackStatus status={ankiStatus} />
+      <PlaybackStatus status={(dialogStatus ? null : vocabularyStatus) ?? ankiStatus} />
     </div>
   );
 });

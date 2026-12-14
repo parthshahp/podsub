@@ -282,6 +282,22 @@ export type AnkiVocabularySource = z.infer<typeof AnkiVocabularySourceSchema>;
 
 export const KnownVocabularySchema = z.object({
   words: z.array(z.string()),
+  unknownWords: z.array(z.string()),
+  hasImportedWords: z.boolean(),
+});
+
+export const UpdateVocabularyWordSchema = z.object({
+  word: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .regex(/\p{Script=Han}/u),
+  known: z.boolean(),
+});
+
+export const VocabularyImportResultSchema = z.object({
+  count: z.number().int().nonnegative(),
 });
 
 export type Word = z.infer<typeof WordSchema>;
