@@ -4,6 +4,7 @@
 
 const VERSION = 6;
 const collectionChanges = new EventTarget();
+let pendingSync: Promise<null> | undefined;
 
 /** Note payload for the addNotes action. */
 export type AnkiNote = {
@@ -79,9 +80,14 @@ export async function addNotes(notes: AnkiNote[]): Promise<Array<number | null>>
 }
 
 /** Sync the local collection with AnkiWeb. Resolves null on success. */
-export async function syncAnkiWeb(): Promise<null> {
-  const result = await invoke<null>("sync");
-  collectionChanges.dispatchEvent(new Event("change"));
-  collectionChanges.dispatchEvent(new Event("sync"));
-  return result;
+export function syncAnkiWeb(): Promise<null> {
+  return (pendingSync ??= invoke<null>("sync")
+    .then((result) => {
+      collectionChanges.dispatchEvent(new Event("change"));
+      collectionChanges.dispatchEvent(new Event("sync"));
+      return result;
+    })
+    .finally(() => {
+      pendingSync = undefined;
+    }));
 }

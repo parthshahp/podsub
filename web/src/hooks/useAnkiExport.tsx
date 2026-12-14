@@ -4,10 +4,13 @@ import { Link } from "@tanstack/react-router";
 import { addNotes, getVersion, syncAnkiWeb } from "../lib/anki";
 import { buildCardData, buildNote, isConfigured } from "../lib/ankiExport";
 import { loadAnkiSettings } from "../lib/ankiSettings";
+import { loadAnkiVocabularySource } from "../lib/ankiVocabularySettings";
 import { blobToBase64, loadAudioClip } from "../lib/audioClip";
 import { lineEndSec, loadPodcastImage, type TranscriptLineData } from "../lib/transcriptView";
 import type { Episode, Podcast, Word } from "../types";
 import { wasPointerInput } from "../lib/motionInput";
+
+const ANKI_AUTO_SYNC_MS = 3 * 60_000;
 
 export type ExportStatus = {
   kind: "success" | "error";
@@ -26,17 +29,26 @@ export type WordSelection = {
 type UseAnkiExportArgs = {
   podcast: Podcast;
   episode: Episode;
+  playing: boolean;
   slug: string;
   lines: TranscriptLineData[];
   words: Word[];
 };
 
 /** Anki export via AnkiConnect plus the transient status toast. */
-export function useAnkiExport({ podcast, episode, slug, lines, words }: UseAnkiExportArgs) {
+export function useAnkiExport({
+  podcast,
+  episode,
+  playing,
+  slug,
+  lines,
+  words,
+}: UseAnkiExportArgs) {
   const [status, setStatus] = useState<ExportStatus | null>(null);
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ankiConnected, setAnkiConnected] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const autoSyncRemaining = useRef(ANKI_AUTO_SYNC_MS);
   /** Headword of the word card currently being exported, if any. */
   const [sendingWord, setSendingWord] = useState<string | null>(null);
 
@@ -63,6 +75,23 @@ export function useAnkiExport({ podcast, episode, slug, lines, words }: UseAnkiE
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!playing || (!isConfigured(loadAnkiSettings()) && !loadAnkiVocabularySource())) return;
+
+    let deadline = performance.now() + autoSyncRemaining.current;
+    let timer = setTimeout(function autoSync() {
+      deadline = performance.now() + ANKI_AUTO_SYNC_MS;
+      timer = setTimeout(autoSync, ANKI_AUTO_SYNC_MS);
+      // Anki can be closed or offline. Try again next interval without interrupting playback.
+      void syncAnkiWeb().catch(() => {});
+    }, autoSyncRemaining.current);
+
+    return () => {
+      clearTimeout(timer);
+      autoSyncRemaining.current = Math.max(0, deadline - performance.now());
+    };
+  }, [playing]);
 
   const showStatus = useCallback(
     (kind: "success" | "error", message: ReactNode, pointerTriggered: boolean) => {
